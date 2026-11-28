@@ -49,7 +49,7 @@
 
 ## 下载
 
-前往 [Releases](https://github.com/Dawei48/presale-desktop/releases) 下载最新的 `放心预-vX.X.X.zip`。
+前往 [Releases](https://github.com/Dawei48/presale-desktop/releases) 下载最新的 `presale-desktop-vX.X.X-win64.zip`。
 
 **解压后，运行文件夹里的 `presale-desktop.exe`**（不要单独把 exe 拿出来，它旁边的 `_internal` 是运行库）。
 
