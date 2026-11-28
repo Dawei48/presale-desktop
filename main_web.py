@@ -85,7 +85,31 @@ def load_saved_theme():
         return "dark"
 
 
+def single_instance():
+    """只允许一个实例在跑。
+
+    多开会抢同一个 WebView2 用户数据目录：第二个实例的 WebView2 初始化不完整，
+    JS 桥接注入失败，界面就永久停在 mock 的演示数据上，右下角写着「未连接后端」。
+    用户完全看不出那是假数据。
+
+    已经在跑的话，把旧窗口拉到前面，自己安静退出。
+    """
+    kernel32 = ctypes.windll.kernel32
+    kernel32.CreateMutexW(None, False, "Local\\presale-desktop-single-instance")
+    if kernel32.GetLastError() == 183:          # ERROR_ALREADY_EXISTS
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, "放心预")
+        if hwnd:
+            user32.ShowWindow(hwnd, 9)          # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+        return False
+    return True
+
+
 def launch():
+    if not single_instance():
+        print("放心预已经在运行，已把窗口切到前面")
+        return
     backup_local_db()
     db = Database()
 

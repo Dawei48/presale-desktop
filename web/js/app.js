@@ -157,6 +157,25 @@
   }
 
   /* ── 渲染 ──────────────────────────────────────────────────── */
+  /* 顶部那三个按钮不是全局的：
+     设置页不需要新建订单，商品库也不需要导入订单。
+     主题切换是全局设置，永远留着。 */
+  const HEAD_BTNS = {
+    orders:   ['btn-new', 'btn-search', 'btn-import'],
+    kilns:    ['btn-search', 'btn-import'],
+    products: ['btn-search'],
+    imports:  ['btn-import'],
+    settings: [],
+  };
+
+  function renderHeadActions() {
+    const allow = HEAD_BTNS[S.page] || [];
+    ['btn-new', 'btn-search', 'btn-import'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) b.style.display = allow.includes(id) ? '' : 'none';
+    });
+  }
+
   function renderTools() {
     const box = $('#tools-right');
     if (!box) return;
@@ -179,6 +198,7 @@
     const meta = PAGE_META[S.page];
     $('#page-title').textContent = meta.title;
     $('#tools').style.display = meta.showFilters ? '' : 'none';
+    renderHeadActions();
     renderTools();
     renderBulk();
     $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.page === S.page));
@@ -466,10 +486,17 @@
           const ids = p.ids && p.ids.length ? p.ids : [p.id];
           if (!del.dataset.armed) {
             del.dataset.armed = '1';
-            del.textContent = p.order_count
-              ? '会连带删 ' + p.order_count + ' 单，再点'
-              : '再点一次确认';
-            setTimeout(() => { delete del.dataset.armed; del.textContent = '删除'; }, 3500);
+            del.classList.add('armed');
+            // 只换两个字，不写长句子——按钮一长就撑破列宽，压住左边的「单数」
+            del.textContent = '确认';
+            del.title = p.order_count ? '会连带删掉这商品下的 ' + p.order_count + ' 单订单' : '删了就没了';
+            if (p.order_count) toast('这个商品下面还有 ' + p.order_count + ' 单，删除会一并删掉', 'warn');
+            setTimeout(() => {
+              delete del.dataset.armed;
+              del.classList.remove('armed');
+              del.textContent = '删除';
+              del.title = '';
+            }, 4000);
             return;
           }
           delete del.dataset.armed;
@@ -620,7 +647,7 @@
       const ids = picked.map(o => o.id);
       if (!bulkArmed) {
         bulkArmed = true;
-        btn.textContent = '确认删 ' + ids.length + ' 单？';
+        btn.textContent = '确认删除 ' + ids.length + ' 单';
         setTimeout(() => { bulkArmed = false; btn.textContent = '删除'; }, 3000);
         return;
       }
