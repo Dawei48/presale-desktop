@@ -353,6 +353,32 @@ class Database:
         with self._conn() as conn:
             conn.execute("DELETE FROM orders WHERE id=?", (order_id,))
 
+    def delete_orders(self, order_ids):
+        """批量删订单，一个事务里做完，中途失败全回滚。返回实际删掉的行数。"""
+        ids = [int(i) for i in (order_ids or [])]
+        if not ids:
+            return 0
+        marks = ",".join("?" * len(ids))
+        with self._conn() as conn:
+            cur = conn.execute(f"DELETE FROM orders WHERE id IN ({marks})", ids)
+            return cur.rowcount
+
+    def order_counts_by_product(self):
+        """{product_id: 订单数}。商品库那一列要的是订单数，不是商品记录数。"""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT product_id, COUNT(*) AS c FROM orders "
+                "WHERE product_id IS NOT NULL GROUP BY product_id").fetchall()
+        return {r["product_id"]: r["c"] for r in rows}
+
+    def purge_orphan_products(self):
+        """删掉一笔订单都没有的商品（老数据清完订单后剩的壳）。"""
+        with self._conn() as conn:
+            cur = conn.execute(
+                "DELETE FROM products WHERE id NOT IN "
+                "(SELECT product_id FROM orders WHERE product_id IS NOT NULL)")
+            return cur.rowcount
+
     # ════════════════════════════════════════════
     #  统计
     # ════════════════════════════════════════════

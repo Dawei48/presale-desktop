@@ -27,6 +27,8 @@
     rows: [],
     groups: [],
     sel: -1,          // 键盘选中行
+    selectMode: false,   // 批量选择模式
+    selected: new Set(),
     loading: false,
     loadSeq: 0,
     error: null,
@@ -155,10 +157,30 @@
   }
 
   /* ── 渲染 ──────────────────────────────────────────────────── */
+  function renderTools() {
+    const box = $('#tools-right');
+    if (!box) return;
+    box.textContent = '';
+    if (S.page === 'products') {
+      const purge = el('button', 'btn btn-quiet', '清理空商品');
+      purge.id = 'btn-purge';
+      purge.title = '删掉一笔订单都没有的商品';
+      purge.addEventListener('click', purgeOrphans);
+      box.appendChild(purge);
+    }
+    if (canSelect() && S.rows.length) {
+      const b = el('button', 'btn btn-ghost', S.selectMode ? '取消选择' : '选择');
+      b.addEventListener('click', S.selectMode ? exitSelect : enterSelect);
+      box.appendChild(b);
+    }
+  }
+
   function render() {
     const meta = PAGE_META[S.page];
     $('#page-title').textContent = meta.title;
     $('#tools').style.display = meta.showFilters ? '' : 'none';
+    renderTools();
+    renderBulk();
     $$('.nav').forEach(b => b.classList.toggle('on', b.dataset.page === S.page));
 
     const list = $('#list');
@@ -220,6 +242,37 @@
     const r = el('div', 'row' + (urgent ? ' urgent' : ''));
     r.dataset.id = o.id;
 
+    // 选择模式下整行变成一个可勾选的条目，点哪都能选中
+    if (S.selectMode) {
+      const on = S.selected.has(o.id);
+      r.classList.add('pickable');
+      if (on) r.classList.add('picked');
+      const tick = el('span', 'tick' + (on ? ' on' : ''));
+      r.appendChild(tick);
+      r.addEventListener('click', ev => {
+        ev.stopPropagation();
+        if (S.selected.has(o.id)) S.selected.delete(o.id);
+        else S.selected.add(o.id);
+        render();
+      });
+      // 选中时只显示内容，不显示行内操作，避免误点
+      r.appendChild(el('div', 'cust', o.receiver_name || o.customer || '—'));
+      const item = el('div', 'item');
+      item.appendChild(el('div', 'g', o.goods_name || o.product_name || '未命名商品'));
+      const m = el('div', 'm');
+      if (o.spec) m.append(o.spec + '　');
+      if (o.order_no) m.appendChild(el('i', null, o.order_no));
+      item.appendChild(m);
+      r.appendChild(item);
+      r.appendChild(el('div', 'qty', '×' + (o.quantity || 1)));
+      const st = el('div', 'state st-' + statusClass(o.status));
+      st.appendChild(el('span', 'dot'));
+      st.append(statusLabel(o.status));
+      r.appendChild(st);
+      r.appendChild(el('div', 'acts'));
+      return r;
+    }
+
     r.appendChild(el('div', 'cust', o.receiver_name || o.customer || '—'));
 
     const item = el('div', 'item');
@@ -268,7 +321,7 @@
     if (o.status === 'confirm')   return { text: '标记已同意', fn: x => setStatus(x, 'producing') };
     if (o.status === 'producing') return { text: '查看生产单', fn: x => {
       const kiln = String(x.goods_name || '').split('·')[0].trim();
-      go('production');
+      go('kilns');
       setTimeout(() => {
         const h = [...document.querySelectorAll('#list .group-head h2')]
           .find(n => n.textContent.trim() === kiln);
@@ -282,8 +335,10 @@
 
   function renderFlat(list, rows) {
     const grp = el('div', 'group');
-    const cols = el('div', 'cols');
-    ['客户', '商品', '数量', '状态', '操作'].forEach((t, i) => {
+    const cols = el('div', 'cols' + (S.selectMode ? ' with-tick' : ''));
+    const titles = ['客户', '商品', '数量', '状态', '操作'];
+    if (S.selectMode) cols.appendChild(el('span', 'tickcol', ''));
+    titles.forEach((t, i) => {
       cols.appendChild(el('span', i === 2 ? 'num' : (i === 4 ? 'act' : null), t));
     });
     grp.appendChild(cols);
@@ -302,6 +357,25 @@
       const btn = el('button', 'more', '导出生产单');
       btn.addEventListener('click', () => exportKiln(k));
       head.appendChild(btn);
+
+      const wipe = el('button', 'more danger', '清空');
+      wipe.title = '删掉这个窑口下的所有商品和订单';
+      wipe.addEventListener('click', async () => {
+        if (!wipe.dataset.armed) {
+          wipe.dataset.armed = '1';
+          wipe.textContent = '会删 ' + k.orders + ' 单，再点';
+          setTimeout(() => { delete wipe.dataset.armed; wipe.textContent = '清空'; }, 4000);
+          return;
+        }
+        delete wipe.dataset.armed;
+        wipe.disabled = true;
+        const r = await API.deleteKiln(k.name);
+        if (!r.ok) { wipe.disabled = false; return toast(r.error || '清空失败', 'warn'); }
+        toast('已清空 ' + k.name + '：' + r.data.products + ' 个商品，' + r.data.orders + ' 单');
+        load();
+      });
+      head.appendChild(wipe);
+
       grp.appendChild(head);
 
       const cols = el('div', 'cols kcols');
@@ -328,14 +402,27 @@
 
   function renderProducts(list) {
     const grp = el('div', 'group');
-    const cols = el('div', 'cols pcols');
-    ['图', '商品', '单数', ''].forEach((t, i) =>
+    const cols = el('div', 'cols pcols' + (S.selectMode ? ' with-tick' : ''));
+    if (S.selectMode) cols.appendChild(el('span', 'tickcol', ''));
+    ['图', '商品', '单数', '操作'].forEach((t, i) =>
       cols.appendChild(el('span', i === 2 ? 'num' : (i === 3 ? 'act' : null), t)));
     grp.appendChild(cols);
 
     S.rows.forEach(p => {
-      const r = el('div', 'row prow');
-      r.style.cursor = 'default';
+      const picked = S.selected.has(p.id);
+      const r = el('div', 'row prow' + (S.selectMode ? ' pickable' : ''));
+      if (picked) r.classList.add('picked');
+      r.style.cursor = S.selectMode ? 'pointer' : 'default';
+
+      if (S.selectMode) {
+        const tick = el('span', 'tick' + (picked ? ' on' : ''));
+        r.appendChild(tick);
+        r.addEventListener('click', () => {
+          if (S.selected.has(p.id)) S.selected.delete(p.id);
+          else S.selected.add(p.id);
+          render();
+        });
+      }
 
       const cellImg = el('div', 'thumb-cell');
       if (p.thumb) {
@@ -360,78 +447,46 @@
       r.appendChild(el('div', 'qty', String(p.order_count || 0)));
 
       const acts = el('div', 'acts');
-      const b = el('button', 'act', p.thumb ? '换图' : '找图');
-      b.addEventListener('click', () => openImagePicker(p));
-      acts.appendChild(b);
+      if (!S.selectMode) {
+        const up = el('button', 'act', p.thumb ? '换图' : '上传');
+        up.addEventListener('click', async () => {
+          up.disabled = true;
+          const pick = await API.pickImage();
+          up.disabled = false;
+          if (!pick.ok) return toast(pick.error || '没选文件', 'warn');
+          const r2 = await API.applyLocalImage(p.id, pick.data.path);
+          if (!r2.ok) return toast(r2.error || '保存失败', 'warn');
+          toast('图已换好');
+          load();
+        });
+        acts.appendChild(up);
 
-      const up = el('button', 'act', '上传');
-      up.addEventListener('click', async () => {
-        up.disabled = true;
-        const pick = await API.pickImage();
-        up.disabled = false;
-        if (!pick.ok) return toast(pick.error || '没选文件', 'warn');
-        const r2 = await API.applyLocalImage(p.id, pick.data.path);
-        if (!r2.ok) return toast(r2.error || '保存失败', 'warn');
-        toast('已换成本地这张图');
-        load();
-      });
-      acts.appendChild(up);
+        const del = el('button', 'act danger', '删除');
+        del.addEventListener('click', async () => {
+          const ids = p.ids && p.ids.length ? p.ids : [p.id];
+          if (!del.dataset.armed) {
+            del.dataset.armed = '1';
+            del.textContent = p.order_count
+              ? '会连带删 ' + p.order_count + ' 单，再点'
+              : '再点一次确认';
+            setTimeout(() => { delete del.dataset.armed; del.textContent = '删除'; }, 3500);
+            return;
+          }
+          delete del.dataset.armed;
+          del.disabled = true;
+          const r2 = await API.deleteProducts(ids);
+          if (!r2.ok) { del.disabled = false; return toast(r2.error || '删除失败', 'warn'); }
+          toast('删了 ' + r2.data.products + ' 个商品' +
+                (r2.data.orders ? '，连带 ' + r2.data.orders + ' 单订单' : ''));
+          load();
+        });
+        acts.appendChild(del);
+      }
       r.appendChild(acts);
 
       grp.appendChild(r);
     });
     list.appendChild(grp);
-  }
-
-  /* ── 找图：先给候选，人选完才落库 ─────────────────────── */
-  async function openImagePicker(p) {
-    $('#drawer-title').textContent = '给「' + (p.name || '') + '」找图';
-    const body = $('#drawer-body');
-    body.textContent = '';
-    body.appendChild(el('div', 'quiet', '正在搜索…'));
-
-    const foot = $('#drawer-foot');
-    foot.textContent = '';
-    const cancel = el('button', 'btn btn-quiet', '取消');
-    cancel.addEventListener('click', closeDrawer);
-    foot.appendChild(cancel);
-
-    openDrawerShell();
-
-    const r = await API.fetchImages(p.name || '');
-    body.textContent = '';
-    if (!r.ok) {
-      body.appendChild(el('div', 'blank-t', r.error || '搜索失败'));
-      body.appendChild(el('div', 'blank-d', '可以换个更具体的商品名，或者直接手工上传'));
-      return;
-    }
-
-    body.appendChild(el('div', 'pick-note',
-      '搜索词：' + r.data.keyword + '　（搜到的不一定是你要的那款，点一张确认）'));
-
-    const grid = el('div', 'imgpick');
-    r.data.items.forEach(it => {
-      const btn = el('button');
-      const img = el('img');
-      img.src = it.thumb;
-      img.loading = 'lazy';
-      img.alt = it.title || '';
-      btn.appendChild(img);
-      btn.title = it.title || '';
-      btn.addEventListener('click', async () => {
-        btn.classList.add('busy');
-        const res = await API.applyImage(p.id, it.url, p.name);
-        if (!res.ok) {
-          btn.classList.remove('busy');
-          return toast(res.error || '保存失败', 'warn');
-        }
-        closeDrawer();
-        toast('已换上这张图');
-        load();
-      });
-      grid.appendChild(btn);
-    });
-    body.appendChild(grid);
   }
 
   function renderImports(list) {
@@ -513,9 +568,114 @@
     load();
   }
 
+  /* ── 批量选择 ─────────────────────────────────────────────── */
+  function canSelect() {
+    return S.page === 'orders' || S.page === 'products';
+  }
+
+  function enterSelect() {
+    S.selectMode = true;
+    S.selected.clear();
+    render();
+  }
+
+  function exitSelect() {
+    S.selectMode = false;
+    S.selected.clear();
+    render();
+  }
+
+  function renderBulk() {
+    const bar = $('#bulkbar');
+    if (!bar) return;
+    const on = S.selectMode && canSelect() && S.rows.length > 0;
+    // 直接控 display：hidden 属性会被 .bulkbar{display:flex} 压掉
+    bar.hidden = !on;
+    bar.style.display = on ? 'flex' : 'none';
+    if (!on) return;
+    const n = S.selected.size;
+    $('#bulk-count').textContent = n ? '已选 ' + n + ' 项' : '点一行来选';
+    $('#bulk-del').disabled = n === 0;
+  }
+
+  function pickedRows() {
+    if (S.page === 'products') return S.rows.filter(p => S.selected.has(p.id));
+    return S.rows.filter(o => S.selected.has(o.id));
+  }
+
+  function toggleSelectAll() {
+    if (S.selected.size >= S.rows.length) S.selected.clear();
+    else S.rows.forEach(r => S.selected.add(r.id));
+    render();
+  }
+
+  let bulkArmed = false;
+
+  async function bulkDelete() {
+    const picked = pickedRows();
+    if (!picked.length) return toast('先选几项', 'warn');
+    const btn = $('#bulk-del');
+
+    if (S.page === 'orders') {
+      const ids = picked.map(o => o.id);
+      if (!bulkArmed) {
+        bulkArmed = true;
+        btn.textContent = '确认删 ' + ids.length + ' 单？';
+        setTimeout(() => { bulkArmed = false; btn.textContent = '删除'; }, 3000);
+        return;
+      }
+      bulkArmed = false;
+      btn.textContent = '删除';
+      const r = await API.deleteOrders(ids);
+      if (!r.ok) return toast(r.error || '删除失败', 'warn');
+      toast('已删除 ' + r.data.deleted + ' 单');
+      exitSelect();
+      load();
+      return;
+    }
+
+    // 商品库：同名商品可能对应多条记录，展开成全部 id
+    const ids = picked.flatMap(p => (p.ids && p.ids.length ? p.ids : [p.id]));
+    const alsoOrders = picked.reduce((a, p) => a + (p.order_count || 0), 0);
+    if (!bulkArmed) {
+      bulkArmed = true;
+      btn.textContent = alsoOrders
+        ? '会连带删 ' + alsoOrders + ' 单，再点确认'
+        : '确认删 ' + picked.length + ' 个商品？';
+      setTimeout(() => { bulkArmed = false; btn.textContent = '删除'; }, 4000);
+      return;
+    }
+    bulkArmed = false;
+    btn.textContent = '删除';
+    const r = await API.deleteProducts(ids);
+    if (!r.ok) return toast(r.error || '删除失败', 'warn');
+    toast('删了 ' + r.data.products + ' 个商品' +
+          (r.data.orders ? '，连带 ' + r.data.orders + ' 单订单' : ''));
+    exitSelect();
+    load();
+  }
+
+  async function purgeOrphans() {
+    const b = $('#btn-purge');
+    if (b && !b.dataset.armed) {
+      b.dataset.armed = '1';
+      const t = b.textContent;
+      b.textContent = '再点一次确认';
+      setTimeout(() => { delete b.dataset.armed; if (b) b.textContent = t; }, 3000);
+      return;
+    }
+    if (b) delete b.dataset.armed;
+    const r = await API.purgeOrphans();
+    if (!r.ok) return toast(r.error || '清理失败', 'warn');
+    toast(r.data.removed ? '清掉了 ' + r.data.removed + ' 个空商品' : '没有可清理的商品');
+    load();
+  }
+
   function go(page) {
+    if (!PAGE_META[page]) page = 'orders';   // 防呆：跳不存在的页面会让 render 崩
     S.page = page;
     S.sel = -1;
+    exitSelect();
     location.hash = page;
     load(page);
   }
@@ -556,9 +716,8 @@
     edit.addEventListener('click', () => openOrderEditor(o));
     foot.appendChild(edit);
 
-    const sp = el('div', 'sp'); foot.appendChild(sp);
-
-    const del = el('button', 'btn btn-quiet danger', '删除');
+    // 删除是危险操作，放在标题栏右侧（和关闭挨着），不放在视线终点的底部
+    const del = el('button', 'iconbtn danger tmp', '删除');
     let armed = false;
     del.addEventListener('click', async () => {
       if (!armed) {
@@ -573,7 +732,7 @@
       toast('已删除');
       load();
     });
-    foot.appendChild(del);
+    $('#drawer-head').insertBefore(del, $('#drawer-close'));
 
     openDrawerShell();
   }
@@ -731,6 +890,7 @@
   }
 
   function closeDrawer() {
+    $$('#drawer-head .tmp').forEach(n => n.remove());
     $('#scrim').classList.remove('on');
     $('#drawer').classList.remove('on');
     $('#drawer').setAttribute('aria-hidden', 'true');
@@ -828,6 +988,10 @@
       $$('#filters button').forEach(x => x.classList.toggle('on', x === b));
       load();
     });
+
+    $('#bulk-all').addEventListener('click', toggleSelectAll);
+    $('#bulk-del').addEventListener('click', bulkDelete);
+    $('#bulk-cancel').addEventListener('click', exitSelect);
 
     $('#btn-search').addEventListener('click', openCmd);
     $('#btn-new').addEventListener('click', () => openOrderEditor(null));

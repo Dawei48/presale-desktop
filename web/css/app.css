@@ -520,3 +520,61 @@ background-clip:content-box;border:3px solid transparent}
   .head h1{font-size:22px}
   .cols,.row{grid-template-columns:88px minmax(0,1fr) 60px 108px 116px;gap:12px}
 }
+
+/* ══════════════════════════════════════════════════════════════
+   批量选择（订单 / 商品库）
+   · 勾选圈 18px，和行文字垂直居中
+   · 选中时行底变 active，不换色系、不加边框，避免花
+   ══════════════════════════════════════════════════════════════ */
+.stage{position:relative}
+
+.tick{
+  width:18px;height:18px;border-radius:50%;flex:0 0 18px;
+  box-shadow:inset 0 0 0 1.5px var(--hair-3);
+  position:relative;transition:background .12s ease,box-shadow .12s ease;
+}
+.tick.on{background:var(--signal);box-shadow:none}
+.tick.on::after{
+  content:"";position:absolute;left:6px;top:4px;
+  width:4.5px;height:8.5px;
+  border:solid var(--signal-ink);border-width:0 1.6px 1.6px 0;
+  transform:rotate(42deg);
+}
+
+.row.pickable{cursor:pointer;user-select:none}
+.row.picked{background:var(--active)}
+.row.picked:hover{background:var(--active)}
+
+/* 多出来的一列：订单 28px，商品库同宽 */
+.cols.with-tick{grid-template-columns:28px 104px minmax(0,1fr) 72px 122px 132px}
+.row.pickable{grid-template-columns:28px 104px minmax(0,1fr) 72px 122px 132px}
+.cols.pcols.with-tick{grid-template-columns:28px 48px minmax(0,1fr) 72px 84px}
+.row.prow.pickable{grid-template-columns:28px 48px minmax(0,1fr) 72px 84px}
+.cols .tickcol{padding:0}
+
+/* 浮在列表底部的操作条 */
+.bulkbar{
+  position:absolute;left:var(--pad-x);right:var(--pad-x);bottom:52px;
+  z-index:30;display:flex;align-items:center;gap:8px;
+  padding:10px 12px 10px 16px;border-radius:12px;
+  background:var(--raise);
+  box-shadow:0 10px 32px rgba(0,0,0,.34), inset 0 0 0 1px var(--hair-2);
+}
+[data-theme="light"] .bulkbar{box-shadow:0 10px 28px rgba(28,26,23,.16), inset 0 0 0 1px var(--hair-2)}
+.bulkbar .sel{font-size:12.5px;color:var(--ink-2)}
+.bulkbar .sp{flex:1}
+
+/* 危险动作用一个克制的红，不抢强调色 */
+.btn-danger{background:#D9483F;color:#fff}
+.btn-danger:hover{background:#E5544B}
+.btn-danger[disabled]{opacity:.4}
+.act.danger,.more.danger{color:var(--danger-ink)}
+.act.danger:hover{background:var(--danger-soft);color:var(--danger-ink)}
+.iconbtn.danger{width:auto;padding:0 10px;font-size:12.5px;color:var(--danger-ink)}
+.iconbtn.danger:hover{background:var(--danger-soft)}
+
+:root{--danger-ink:#E5544B;--danger-soft:rgba(229,84,75,.12)}
+[data-theme="light"]{--danger-ink:#B4302A;--danger-soft:rgba(180,48,42,.1)}
+
+/* hidden 属性会被上面的 display:flex 覆盖，必须显式关掉 */
+.bulkbar[hidden]{display:none}

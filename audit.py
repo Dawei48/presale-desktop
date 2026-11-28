@@ -46,7 +46,7 @@ def dim_static():
     import py_compile
     for f in ("main_web.py", "web_api.py", "config.py",
               "utils/csv_importer.py", "utils/docx_export_slip.py",
-              "utils/image_fetcher.py", "utils/ai_parser.py", "database.py"):
+              "utils/ai_parser.py", "database.py"):
         try:
             py_compile.compile(f, doraise=True)
             rec("静态", f"{f} 语法", True)

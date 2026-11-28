@@ -51,7 +51,7 @@
 <main class="stage">
   <div class="head">
     <div style="min-width:0">
-      <h1 id="page-title">待办</h1>
+      <h1 id="page-title">全部订单</h1>
       <div class="sub" id="page-sub">正在读取…</div>
     </div>
     <div class="head-actions">
@@ -98,6 +98,14 @@
   </div>
 
   <div class="list" id="list" tabindex="0"></div>
+
+  <div class="bulkbar" id="bulkbar" hidden>
+    <span class="sel" id="bulk-count">已选 0 项</span>
+    <span class="sp"></span>
+    <button class="btn btn-quiet" id="bulk-all">全选</button>
+    <button class="btn btn-danger" id="bulk-del">删除</button>
+    <button class="btn btn-ghost" id="bulk-cancel">退出</button>
+  </div>
 
   <div class="footbar">
     <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>

@@ -259,6 +259,75 @@ class WebApi:
         except Exception as e:
             return _err(e)
 
+    def delete_products(self, ids):
+        """批量删商品。products 上的外键是 ON DELETE CASCADE，
+        删商品会把它下面的订单一起删掉，所以先告诉前端会带走多少单。"""
+        try:
+            ids = [int(x) for x in (ids or [])]
+            if not ids:
+                return {"ok": False, "error": "没有选中商品"}
+            counts = self.db.order_counts_by_product()
+            affected = sum(counts.get(i, 0) for i in ids)
+            for i in ids:
+                self.db.delete_product(i)
+            self.db.log("删商品", f"{len(ids)} 个商品，连带 {affected} 单订单")
+            return {"ok": True, "data": {"products": len(ids), "orders": affected}}
+        except Exception as e:
+            return _err(e)
+
+    def product_order_counts(self, ids):
+        """删除前先问一句：这些商品下面还有多少单。"""
+        try:
+            counts = self.db.order_counts_by_product()
+            ids = [int(x) for x in (ids or [])]
+            return {"ok": True, "data": {"orders": sum(counts.get(i, 0) for i in ids)}}
+        except Exception as e:
+            return _err(e)
+
+    def purge_orphan_products(self):
+        """一键清掉没有订单的商品。"""
+        try:
+            n = self.db.purge_orphan_products()
+            if n:
+                self.db.log("清理商品", f"删掉 {n} 个没有订单的商品")
+            return {"ok": True, "data": {"removed": n}}
+        except Exception as e:
+            return _err(e)
+
+    def delete_orders(self, ids):
+        """批量删订单。"""
+        try:
+            ids = [int(x) for x in (ids or [])]
+            if not ids:
+                return {"ok": False, "error": "没有选中订单"}
+            n = self.db.delete_orders(ids)
+            self.db.log("删订单", f"批量删 {n} 单")
+            return {"ok": True, "data": {"deleted": n}}
+        except Exception as e:
+            return _err(e)
+
+    def delete_kiln(self, kiln):
+        """清空一个窑口：删掉该窑口名下所有商品（连带其订单）。"""
+        try:
+            kiln = (kiln or "").strip()
+            if not kiln:
+                return {"ok": False, "error": "没指定窑口"}
+            rows = self.db.get_products()
+            counts = self.db.order_counts_by_product()
+            ids, orders = [], 0
+            for p in rows:
+                name = p.get("name") or ""
+                k = name.split("·")[0].strip() if "·" in name else "—"
+                if k == kiln:
+                    ids.append(p["id"])
+                    orders += counts.get(p["id"], 0)
+            for i in ids:
+                self.db.delete_product(i)
+            self.db.log("清空窑口", f"{kiln}：{len(ids)} 个商品，{orders} 单")
+            return {"ok": True, "data": {"products": len(ids), "orders": orders}}
+        except Exception as e:
+            return _err(e)
+
     def pick_image(self):
         """选一张产品图，复制到 data/images，返回可写进库的相对路径。"""
         try:
@@ -300,8 +369,11 @@ class WebApi:
             return _err(e)
 
     def products(self):
+        """同名商品合并显示，但把同名的所有 id 都带上——删的时候要删全，
+        只删第一个会留下看不见的壳。order_count 是订单数，不是商品记录数。"""
         try:
             rows = self.db.get_products()
+            counts = self.db.order_counts_by_product()
             seen = {}
             for p in rows:
                 name = p.get("name") or ""
@@ -309,13 +381,14 @@ class WebApi:
                 key = (kiln, name)
                 if key not in seen:
                     seen[key] = {
-                        "id": p["id"], "kiln": kiln, "name": name,
+                        "id": p["id"], "ids": [], "kiln": kiln, "name": name,
                         "notes": p.get("notes") or "",
                         "image_path": p.get("image_path") or "",
                         "thumb": self._thumb(p.get("image_path") or ""),
                         "order_count": 0,
                     }
-                seen[key]["order_count"] += 1
+                seen[key]["ids"].append(p["id"])
+                seen[key]["order_count"] += counts.get(p["id"], 0)
             return {"ok": True, "data": list(seen.values())}
         except Exception as e:
             return _err(e)
@@ -339,39 +412,6 @@ class WebApi:
             return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
         except Exception:
             return ""
-
-    def fetch_images(self, goods_name):
-        """按商品名搜网图，返回候选（不落库，等用户挑）。"""
-        try:
-            from utils.image_fetcher import build_keyword, search_images
-            kw = build_keyword(goods_name)
-            items = search_images(kw, 12)
-            if not items:
-                return {"ok": False, "error": f"没搜到「{kw}」的图，换个更具体的词试试"}
-            return {"ok": True, "data": {"keyword": kw, "items": items[:9]}}
-        except Exception as e:
-            return {"ok": False, "error": f"搜图失败（网络或限流）：{e}"}
-
-    def apply_image(self, product_id, url, goods_name=""):
-        """下载选中的图 → 压到 900px → 写到商品。只改这一条，不动别的。"""
-        try:
-            from utils.image_fetcher import download_to
-            from config import IMAGES_DIR
-            if not url:
-                return {"ok": False, "error": "没有图片地址"}
-            path = download_to(url, IMAGES_DIR)
-            if product_id:
-                self.db.update_product(int(product_id), image_path=path)
-                self.db.log("找图", f"商品 {product_id} 写入新图")
-            else:
-                # 没有 id（商品库聚合行）时按名字找
-                for p in self.db.get_products():
-                    if p.get("name") == goods_name:
-                        self.db.update_product(p["id"], image_path=path)
-                        break
-            return {"ok": True, "data": {"path": path}}
-        except Exception as e:
-            return _err(e)
 
     def kilns(self):
         """按窑口聚合：这个窑口有哪些商品、各多少单、待生产多少件。
