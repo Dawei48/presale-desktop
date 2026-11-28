@@ -706,18 +706,9 @@
 
     const foot = $('#drawer-foot');
     foot.textContent = '';
-    const primary = primaryAction(o);
-    if (primary) {
-      const b = el('button', 'btn btn-primary', primary.text);
-      b.addEventListener('click', () => { closeDrawer(); primary.fn(o); });
-      foot.appendChild(b);
-    }
-    const edit = el('button', 'btn btn-ghost', '编辑');
-    edit.addEventListener('click', () => openOrderEditor(o));
-    foot.appendChild(edit);
 
-    // 删除是危险操作，放在标题栏右侧（和关闭挨着），不放在视线终点的底部
-    const del = el('button', 'iconbtn danger tmp', '删除');
+    // 危险操作靠左、独立、默认安静（hover 才红），离关闭按钮和主操作都远
+    const del = el('button', 'btn btn-quiet danger', '删除');
     let armed = false;
     del.addEventListener('click', async () => {
       if (!armed) {
@@ -732,7 +723,19 @@
       toast('已删除');
       load();
     });
-    $('#drawer-head').insertBefore(del, $('#drawer-close'));
+    foot.appendChild(del);
+
+    // 右侧：次要操作在左，主操作在最右（表单底栏的惯例）
+    foot.appendChild(el('div', 'sp'));
+    const edit = el('button', 'btn btn-ghost', '编辑');
+    edit.addEventListener('click', () => openOrderEditor(o));
+    foot.appendChild(edit);
+    const primary = primaryAction(o);
+    if (primary) {
+      const b = el('button', 'btn btn-primary', primary.text);
+      b.addEventListener('click', () => { closeDrawer(); primary.fn(o); });
+      foot.appendChild(b);
+    }
 
     openDrawerShell();
   }

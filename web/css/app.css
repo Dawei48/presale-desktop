@@ -36,7 +36,7 @@
 
   --shadow-1:    0 1px 2px rgba(0,0,0,.5);
   --shadow-2:    0 12px 32px -8px rgba(0,0,0,.7), 0 2px 8px rgba(0,0,0,.45);
-  --scrim:       rgba(0,0,0,.55);
+  --scrim:       rgba(0,0,0,.28);
   color-scheme: dark;
 }
 
@@ -69,7 +69,7 @@
 
   --shadow-1:    0 1px 2px rgba(28,26,23,.08);
   --shadow-2:    0 16px 40px -12px rgba(28,26,23,.22), 0 2px 8px rgba(28,26,23,.08);
-  --scrim:       rgba(28,26,23,.42);
+  --scrim: rgba(28,26,23,.26);
   color-scheme: light;
 }
 
@@ -278,7 +278,7 @@ button{font:inherit;color:inherit}
 .row:hover{background:var(--hover)}
 .row[aria-selected="true"]{background:var(--active)}
 
-.cust{font-size:var(--t-title);font-weight:450;white-space:nowrap;
+.cust{font-size:var(--t-title);font-weight:400;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
 .item{min-width:0}
 .item .g{font-size:var(--t-title);color:var(--ink);white-space:nowrap;
@@ -324,26 +324,13 @@ button{font:inherit;color:inherit}
 .cols.pcols,.row.prow{grid-template-columns:48px minmax(0,1fr) 72px 84px}
 .row.prow{height:56px}
 .thumb-cell{display:flex;align-items:center}
-.thumb{width:38px;height:38px;border-radius:5px;object-fit:cover;
+.thumb{width:38px;height:38px;border-radius:6px;object-fit:cover;
   background:var(--hover);display:block}
 .thumb.ph{display:grid;place-items:center;font-size:10.5px;color:var(--ink-4)}
 .row.prow .item .g{font-size:13.5px}
 .row.prow .item .m{font-size:11.5px;color:var(--ink-4)}
 
 /* 找图面板 */
-.pick-note{font-size:12px;color:var(--ink-3);margin-bottom:10px;line-height:1.5}
-.imgpick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.imgpick button{appearance:none;border:0;padding:0;cursor:pointer;
-  background:var(--hover);border-radius:6px;overflow:hidden;position:relative;
-  aspect-ratio:1/1;display:block;transition:box-shadow var(--dur)}
-.imgpick button:hover{box-shadow:0 0 0 2px var(--signal)}
-.imgpick img{width:100%;height:100%;object-fit:cover;display:block}
-.imgpick button.busy::after{
-  content:"保存中…";position:absolute;inset:0;display:grid;place-items:center;
-  background:rgba(0,0,0,.55);color:#fff;font-size:12px;
-}
-.blank-t{font-size:13.5px;color:var(--ink);margin-bottom:6px}
-.blank-d{font-size:12.5px;color:var(--ink-4);line-height:1.55}
 
 /* ── 底栏 ───────────────────────────────────────────────────────── */
 .footbar{
@@ -405,7 +392,7 @@ kbd{
 .drawer-body{flex:1;overflow-y:auto;padding:18px 16px}
 .drawer-body::-webkit-scrollbar{width:9px}
 .drawer-body::-webkit-scrollbar-thumb{
-background:var(--hair-2);border-radius:7px;
+background:var(--hair-2);border-radius:6px;
 border:3px solid transparent;background-clip:content-box;
 }
 .drawer-body::-webkit-scrollbar-thumb:hover{background:var(--ink-4);
@@ -459,8 +446,6 @@ background-clip:content-box;border:3px solid transparent}
 
 .btn-quiet.danger{color:var(--ink-4)}
 .btn-quiet.danger:hover{color:#E5544B;background:rgba(229,84,75,.12)}
-.sec-t{font-size:var(--t-micro);color:var(--ink-4);margin:20px 0 8px;
-  padding-bottom:6px;border-bottom:1px solid var(--hair)}
 
 /* ── Toast ──────────────────────────────────────────────────────── */
 .toasts{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);
@@ -503,7 +488,7 @@ background-clip:content-box;border:3px solid transparent}
 .themeswitch{display:flex;gap:2px;padding:2px;background:var(--hover);border-radius:var(--r-md)}
 .themeswitch button{
   appearance:none;border:0;background:transparent;cursor:pointer;
-  height:24px;padding:0 9px;border-radius:4px;font-size:12px;color:var(--ink-3);
+  height:24px;padding:0 9px;border-radius:6px;font-size:12px;color:var(--ink-3);
   display:flex;align-items:center;gap:5px;transition:background var(--dur),color var(--dur);
 }
 .themeswitch button svg{width:12px;height:12px;stroke-width:1.8}
@@ -556,7 +541,7 @@ background-clip:content-box;border:3px solid transparent}
 .bulkbar{
   position:absolute;left:var(--pad-x);right:var(--pad-x);bottom:52px;
   z-index:30;display:flex;align-items:center;gap:8px;
-  padding:10px 12px 10px 16px;border-radius:12px;
+  padding:10px 12px 10px 16px;border-radius:14px;
   background:var(--raise);
   box-shadow:0 10px 32px rgba(0,0,0,.34), inset 0 0 0 1px var(--hair-2);
 }
@@ -568,8 +553,10 @@ background-clip:content-box;border:3px solid transparent}
 .btn-danger{background:#D9483F;color:#fff}
 .btn-danger:hover{background:#E5544B}
 .btn-danger[disabled]{opacity:.4}
-.act.danger,.more.danger{color:var(--danger-ink)}
-.act.danger:hover{background:var(--danger-soft);color:var(--danger-ink)}
+/* 危险操作默认和普通次要操作同色，只有 hover/武装时才露红。
+   常驻的红色会在列表里连成一片红点，把视线从数据上拉走。 */
+.act.danger,.more.danger{color:var(--ink-4)}
+.act.danger:hover,.more.danger:hover{background:var(--danger-soft);color:var(--danger-ink)}
 .iconbtn.danger{width:auto;padding:0 10px;font-size:12.5px;color:var(--danger-ink)}
 .iconbtn.danger:hover{background:var(--danger-soft)}
 
@@ -578,3 +565,182 @@ background-clip:content-box;border:3px solid transparent}
 
 /* hidden 属性会被上面的 display:flex 覆盖，必须显式关掉 */
 .bulkbar[hidden]{display:none}
+
+/* ══════════════════════════════════════════════════════════════
+   动效系统
+   ──────────────────────────────────────────────────────────────
+   原则：
+   · 只动 transform / opacity，让它走 GPU 合成，不触发重排
+   · 微交互 120–180ms，转场 240–320ms
+   · 按压用快速衰减曲线，进场用 iOS 那条 (.32,.72,0,1)
+   · chrome（导航、按钮、边框）保持安静，动效只是「手感」，不是演出
+   ══════════════════════════════════════════════════════════════ */
+
+:root{
+  --ease-out:    cubic-bezier(.22,.61,.36,1);   /* 进场收尾 */
+  --ease-ios:    cubic-bezier(.32,.72,0,1);     /* 抽屉/浮层，iOS 感 */
+  --ease-press:  cubic-bezier(.4,0,.2,1);       /* 按压 */
+  --ease-spring: cubic-bezier(.34,1.32,.64,1);  /* 回弹，只用在勾选 */
+  --dur-fast: .12s;
+  --dur-mid:  .18s;
+  --dur-slow: .32s;
+}
+
+/* ── 按钮：按下去是真的陷进去，不是挪半像素 ── */
+.btn{
+  transition:background var(--dur-mid) var(--ease-out),
+             color var(--dur-mid) var(--ease-out),
+             box-shadow var(--dur-mid) var(--ease-out),
+             transform var(--dur-fast) var(--ease-press);
+  will-change:transform;
+}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:translateY(0) scale(.965)}
+.btn-primary{box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.btn-primary:hover{box-shadow:0 2px 6px -2px rgba(0,0,0,.28)}
+.btn-primary:active{box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.btn[disabled]{transform:none!important}
+
+.btn-ghost:active,.btn-quiet:active{transform:scale(.96)}
+
+/* ── 图标按钮 ── */
+.iconbtn{
+  transition:background var(--dur-mid) var(--ease-out),
+             color var(--dur-mid) var(--ease-out),
+             transform var(--dur-fast) var(--ease-press);
+}
+.iconbtn:active{transform:scale(.9)}
+
+/* ── 侧栏导航 ── */
+.nav{
+  transition:background var(--dur-mid) var(--ease-out),
+             color var(--dur-mid) var(--ease-out),
+             transform var(--dur-fast) var(--ease-press);
+}
+.nav:active{transform:scale(.975)}
+.nav svg{transition:transform var(--dur-mid) var(--ease-out)}
+.nav:hover svg{transform:scale(1.06)}
+
+/* ── 筛选标签：底下的细线滑过去，而不是瞬移 ── */
+.filters button{
+  transition:color var(--dur-mid) var(--ease-out),
+             background var(--dur-mid) var(--ease-out);
+}
+.filters button::after{
+  transition:transform var(--dur-mid) var(--ease-ios),
+             opacity var(--dur-mid) var(--ease-out);
+}
+
+/* ── 行：进场轻微上浮，hover 只改底色，不加位移（列表要稳） ── */
+.row{
+  transition:background var(--dur-fast) var(--ease-out);
+}
+.group{
+  animation:fadeUp var(--dur-mid) var(--ease-out) both;
+}
+@keyframes fadeUp{
+  from{opacity:0;transform:translateY(4px)}
+  to{opacity:1;transform:none}
+}
+/* 列表是错开进来的，但间隔极小，避免拖沓 */
+.group .row{animation:fadeUp var(--dur-mid) var(--ease-out) both}
+.group .row:nth-child(1){animation-delay:0ms}
+.group .row:nth-child(2){animation-delay:8ms}
+.group .row:nth-child(3){animation-delay:16ms}
+.group .row:nth-child(4){animation-delay:24ms}
+.group .row:nth-child(5){animation-delay:32ms}
+.group .row:nth-child(n+6){animation-delay:40ms}
+
+/* 行内操作按钮：hover 才浮出来 */
+.act{
+  transition:background var(--dur-mid) var(--ease-out),
+             color var(--dur-mid) var(--ease-out),
+             transform var(--dur-fast) var(--ease-press);
+}
+.act:active{transform:scale(.94)}
+
+/* ── 状态点：状态变了会轻轻呼吸一下，提示「这里动过」 ── */
+.state .dot{
+  transition:transform var(--dur-mid) var(--ease-spring);
+}
+.row:hover .state .dot{transform:scale(1.18)}
+
+/* ── 抽屉：iOS 那条曲线，滑进来有重量 ── */
+.drawer{
+  transition:transform var(--dur-slow) var(--ease-ios);
+  will-change:transform;
+}
+.scrim{
+  transition:opacity .24s var(--ease-out);
+  will-change:opacity;
+}
+
+/* ── 批量条：从列表底部升起来 ── */
+.bulkbar{
+  animation:bulkIn .24s var(--ease-ios) both;
+}
+@keyframes bulkIn{
+  from{opacity:0;transform:translateY(12px)}
+  to{opacity:1;transform:none}
+}
+
+/* ── 勾选圈：点一下弹出来，对勾随后画上 ── */
+.tick{
+  transition:background var(--dur-mid) var(--ease-out),
+             box-shadow var(--dur-mid) var(--ease-out),
+             transform var(--dur-fast) var(--ease-press);
+}
+.row:active .tick{transform:scale(.88)}
+.tick.on{
+  animation:pop .26s var(--ease-spring);
+}
+@keyframes pop{
+  0%{transform:scale(.7)}
+  55%{transform:scale(1.12)}
+  100%{transform:scale(1)}
+}
+.tick.on::after{
+  animation:checkIn .16s .04s var(--ease-out) both;
+}
+@keyframes checkIn{
+  from{opacity:0;transform:rotate(42deg) scale(.3)}
+  to{opacity:1;transform:rotate(42deg) scale(1)}
+}
+
+/* ── 主题切换：整屏颜色过渡，不闪 ── */
+body,body *{
+  transition-property:background-color,border-color,color,fill,stroke;
+  transition-duration:var(--dur-mid);
+  transition-timing-function:var(--ease-out);
+}
+/* 但列表/抽屉自己的 transform 动效不能被上面这条覆盖 */
+.group,.row,.drawer,.bulkbar,.tick,.btn,.iconbtn,.nav{
+  transition-property:background-color,border-color,color,
+                      transform,opacity,box-shadow;
+  transition-duration:var(--dur-mid);
+  transition-timing-function:var(--ease-out);
+}
+
+/* ── 骨架屏 ── */
+.skel i{animation:pulse 1.5s var(--ease-out) infinite}
+
+/* ── 命令面板 ── */
+.cmd{
+  transition:opacity .16s var(--ease-out), transform .2s var(--ease-ios);
+}
+
+/* ── 无障碍：系统要求减少动效时，全部关掉 ── */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+    scroll-behavior:auto!important;
+  }
+}
+
+/* 通用主题过渡把抽屉的时长也压成 0.18s 了，这里抢回来：
+   抽屉要 0.32s 才有重量，遮罩 0.24s 稍慢于内容，避免「啪」地一下 */
+.drawer{transition-duration:var(--dur-slow)}
+.scrim{transition-duration:.24s}
+.bulkbar{transition-duration:.24s}
