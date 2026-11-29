@@ -34,3 +34,8 @@ build/
 
 # 资产目录里的 png 要入库（exe 图标/logo）
 !assets/*.png
+
+# 构建产物不入库
+dist/
+dist2/
+build/
