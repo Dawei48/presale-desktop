@@ -188,6 +188,11 @@ class WebApi:
                     fields["amount"] = 0
 
             if oid:
+                if data.get("product_id"):
+                    try:
+                        fields["product_id"] = int(data["product_id"])
+                    except (TypeError, ValueError):
+                        pass
                 self.db.update_order(int(oid), **fields)
                 self.db.log("编辑订单", f"订单 {oid}")
                 return {"ok": True, "data": {"id": int(oid)}}
@@ -349,10 +354,17 @@ class WebApi:
             rows = self.db.get_products()
             counts = self.db.order_counts_by_product()
             ids, orders = [], 0
+            brand = next((b for b in self.db.get_brands()
+                          if (b.get("name") or "").strip() == kiln), None)
+            bid = brand["id"] if brand else None
             for p in rows:
                 name = p.get("name") or ""
-                k = name.split("·")[0].strip() if "·" in name else "—"
-                if k == kiln:
+                if bid and p.get("brand_id") == bid:
+                    hit = True
+                else:
+                    k = name.split("·")[0].strip() if "·" in name else "—"
+                    hit = (k == kiln)
+                if hit:
                     ids.append(p["id"])
                     orders += counts.get(p["id"], 0)
             for i in ids:

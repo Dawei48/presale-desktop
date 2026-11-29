@@ -85,6 +85,18 @@ r2 = api.save_order({"brand_id": bid, "goods_name": "青花缠枝莲盖碗",
 o2 = db.get_order(r2["data"]["id"])
 chk("同名商品复用同一商品记录", o2["product_id"] == pid, f"got {o2['product_id']} want {pid}")
 
+# 编辑订单：换商品必须真的换掉（v2.2.0 曾因白名单丢掉 product_id）
+r3 = api.save_product({"brand_name": "玉柏", "name": "青花山水盖置", "price": 990})
+pid2 = r3["data"]["id"]
+api.save_order({"id": oid, "product_id": pid2, "receiver_name": "张三"})
+o3 = db.get_order(oid)
+chk("编辑订单能换商品", o3["product_id"] == pid2, f"{o3['product_id']} vs {pid2}")
+
+# 清空窑口：按 brand 匹配，新建商品（名字里没有「·」）也要能清掉
+r4 = api.delete_kiln("玉柏")
+left = [p for p in db.get_products(brand_id=bid)]
+chk("清空窑口按窑口匹配", r4.get("ok") and not left, f"{r4} / 剩 {len(left)} 件")
+
 brands = {b["name"] for b in db.get_brands()}
 chk("没有生成「手动录入」垃圾窑口", "手动录入" not in brands, str(brands))
 
