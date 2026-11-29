@@ -115,6 +115,33 @@ class Database:
                 if col not in ocols:
                     conn.execute(f"ALTER TABLE orders ADD COLUMN {col} {ddl}")
 
+            # 多租户预埋：品牌/商品/订单都带 owner_id。
+            # 现在只有一个账号，一律写 1；以后变团队/公司只改查询范围，不用改表。
+            for table in ("brands", "products", "orders"):
+                tcols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+                if "owner_id" not in tcols:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN owner_id INTEGER DEFAULT 1")
+
+            # 软删除：删单/删商品先打 deleted_at，5 秒内能撤销，之后由启动清理兜底
+            for table in ("orders", "products"):
+                dcols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+                if "deleted_at" not in dcols:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN deleted_at TEXT DEFAULT ''")
+
+            # 团队：成员可停用（保留历史订单归属），并记录最近登录
+            ucols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+            if "status" not in ucols:
+                conn.execute("ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active'")
+            if "last_login_at" not in ucols:
+                conn.execute("ALTER TABLE users ADD COLUMN last_login_at TEXT DEFAULT ''")
+
+            # 迁移版本号：以后每加一版结构就在 migrations/ 里加一条，启动时按版本升
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS schema_version ("
+                " version INTEGER PRIMARY KEY,"
+                " applied_at TEXT DEFAULT (datetime('now','localtime')))")
+            conn.execute("INSERT OR IGNORE INTO schema_version(version) VALUES (3)")
+
 # 首次安装不再创建默认账号，由用户自己注册管理员
 
     @staticmethod
@@ -133,32 +160,44 @@ class Database:
             return conn.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
 
     def login(self, username: str, password: str):
+        """登录成功顺手记 last_login_at；停用的账号一律登不进来。"""
         with self._conn() as conn:
             row = conn.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
-            if row and self.verify(password, row["password"]):
-                return dict(row)
-        return None
+            if not row or not self.verify(password, row["password"]):
+                return None
+            user = dict(row)
+            if (user.get("status") or "active") != "active":
+                return None
+            conn.execute("UPDATE users SET last_login_at=datetime('now','localtime') WHERE id=?",
+                         (user["id"],))
+            return user
 
     def get_users(self):
         with self._conn() as conn:
             return [dict(r) for r in conn.execute(
-                "SELECT id, username, display_name, role, created_at FROM users ORDER BY id"
-            ).fetchall()]
+                "SELECT id, username, display_name, role, COALESCE(status,'active') status,"
+                " created_at, COALESCE(last_login_at,'') last_login_at"
+                " FROM users ORDER BY id").fetchall()]
 
     def add_user(self, username, password, display_name, role="member"):
         with self._conn() as conn:
-            conn.execute("INSERT INTO users (username, password, display_name, role) VALUES (?,?,?,?)",
-                         (username, self._hash(password), display_name, role))
+            cur = conn.execute(
+                "INSERT INTO users (username, password, display_name, role) VALUES (?,?,?,?)",
+                (username, self._hash(password), display_name, role))
+            return cur.lastrowid
 
     def update_user(self, user_id, display_name=None, role=None, password=None):
         with self._conn() as conn:
             sets, vals = [], []
             if display_name is not None:
-                sets.append("display_name=?"); vals.append(display_name)
+                sets.append("display_name=?")
+                vals.append(display_name)
             if role is not None:
-                sets.append("role=?"); vals.append(role)
+                sets.append("role=?")
+                vals.append(role)
             if password is not None:
-                sets.append("password=?"); vals.append(self._hash(password))
+                sets.append("password=?")
+                vals.append(self._hash(password))
             if sets:
                 vals.append(user_id)
                 conn.execute(f"UPDATE users SET {','.join(sets)} WHERE id=?", vals)
@@ -170,6 +209,56 @@ class Database:
             if user and user["role"] == "admin" and admin_count <= 1:
                 raise ValueError("不能删除最后一个管理员")
             conn.execute("DELETE FROM users WHERE id=?", (user_id,))
+
+    def list_users(self):
+        with self._conn() as conn:
+            return [dict(r) for r in conn.execute(
+                "SELECT id, username, display_name, role, status, created_at, last_login_at"
+                " FROM users ORDER BY id").fetchall()]
+
+    def get_user(self, user_id):
+        with self._conn() as conn:
+            r = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+            return dict(r) if r else None
+
+    def get_user_by_name(self, username):
+        with self._conn() as conn:
+            r = conn.execute("SELECT * FROM users WHERE username=?", (username or "",)).fetchone()
+            return dict(r) if r else None
+
+    def touch_login(self, username):
+        with self._conn() as conn:
+            conn.execute("UPDATE users SET last_login_at=datetime('now','localtime') "
+                         "WHERE username=?", (username or "",))
+
+    def set_user_role(self, user_id, role):
+        with self._conn() as conn:
+            conn.execute("UPDATE users SET role=? WHERE id=?", (role, user_id))
+
+    def set_user_status(self, user_id, status):
+        with self._conn() as conn:
+            conn.execute("UPDATE users SET status=? WHERE id=?", (status, user_id))
+
+    def count_admins(self, only_active=True):
+        q = "SELECT COUNT(*) c FROM users WHERE role='admin'"
+        if only_active:
+            q += " AND COALESCE(status,'active')='active'"
+        with self._conn() as conn:
+            return conn.execute(q).fetchone()["c"]
+
+    def get_logs(self, limit=50, username="", action=""):
+        q = "SELECT * FROM activity_log WHERE 1=1"
+        params = []
+        if username:
+            q += " AND username=?"
+            params.append(username)
+        if action:
+            q += " AND action=?"
+            params.append(action)
+        q += " ORDER BY id DESC LIMIT ?"
+        params.append(int(limit))
+        with self._conn() as conn:
+            return [dict(r) for r in conn.execute(q, params).fetchall()]
 
     def user_exists(self, username):
         with self._conn() as conn:
@@ -215,12 +304,14 @@ class Database:
         with self._conn() as conn:
             if brand_id:
                 rows = conn.execute(
-                    "SELECT p.*, b.name as brand_name FROM products p LEFT JOIN brands b ON p.brand_id=b.id WHERE p.brand_id=? ORDER BY p.created_at DESC",
+                    "SELECT p.*, b.name as brand_name FROM products p LEFT JOIN brands b ON p.brand_id=b.id "
+                    "WHERE p.brand_id=? AND COALESCE(p.deleted_at,'')='' ORDER BY p.created_at DESC",
                     (brand_id,)
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT p.*, b.name as brand_name FROM products p LEFT JOIN brands b ON p.brand_id=b.id ORDER BY p.created_at DESC"
+                    "SELECT p.*, b.name as brand_name FROM products p LEFT JOIN brands b ON p.brand_id=b.id "
+                    "WHERE COALESCE(p.deleted_at,'')='' ORDER BY p.created_at DESC"
                 ).fetchall()
             return [dict(r) for r in rows]
 
@@ -263,8 +354,57 @@ class Database:
             conn.execute(f"UPDATE products SET {sets} WHERE id=?", (*fields.values(), product_id))
 
     def delete_product(self, product_id):
+        """软删除商品，并把它名下的订单一起标删（原来靠外键级联，软删得手动做）。"""
+        now = "datetime('now','localtime')"
         with self._conn() as conn:
-            conn.execute("DELETE FROM products WHERE id=?", (product_id,))
+            conn.execute(f"UPDATE products SET deleted_at={now} WHERE id=?", (product_id,))
+            conn.execute(f"UPDATE orders SET deleted_at={now} "
+                         f"WHERE product_id=? AND COALESCE(deleted_at,'')=''", (product_id,))
+
+    def delete_products(self, product_ids):
+        ids = [int(i) for i in (product_ids or [])]
+        if not ids:
+            return 0
+        now = "datetime('now','localtime')"
+        marks = ",".join("?" * len(ids))
+        with self._conn() as conn:
+            cur = conn.execute(f"UPDATE products SET deleted_at={now} "
+                               f"WHERE id IN ({marks}) AND COALESCE(deleted_at,'')=''", ids)
+            conn.execute(f"UPDATE orders SET deleted_at={now} "
+                         f"WHERE product_id IN ({marks}) AND COALESCE(deleted_at,'')=''", ids)
+            return cur.rowcount
+
+    # ── 撤销删除（toast 里的「撤销」就调这两个）──
+    def restore_orders(self, order_ids):
+        ids = [int(i) for i in (order_ids or [])]
+        if not ids:
+            return 0
+        marks = ",".join("?" * len(ids))
+        with self._conn() as conn:
+            cur = conn.execute(f"UPDATE orders SET deleted_at='' WHERE id IN ({marks})", ids)
+            return cur.rowcount
+
+    def restore_products(self, product_ids):
+        ids = [int(i) for i in (product_ids or [])]
+        if not ids:
+            return 0
+        marks = ",".join("?" * len(ids))
+        with self._conn() as conn:
+            cur = conn.execute(f"UPDATE products SET deleted_at='' WHERE id IN ({marks})", ids)
+            conn.execute(f"UPDATE orders SET deleted_at='' WHERE product_id IN ({marks})", ids)
+            return cur.rowcount
+
+    def purge_expired_deletions(self, days=7):
+        """真删：软删超过 N 天的彻底清掉，别让库无限长。"""
+        with self._conn() as conn:
+            cur = conn.execute(
+                "DELETE FROM orders WHERE COALESCE(deleted_at,'')<>'' "
+                "AND deleted_at < datetime('now','localtime',?)", (f"-{int(days)} days",))
+            n = cur.rowcount
+            cur2 = conn.execute(
+                "DELETE FROM products WHERE COALESCE(deleted_at,'')<>'' "
+                "AND deleted_at < datetime('now','localtime',?)", (f"-{int(days)} days",))
+            return n + cur2.rowcount
 
     # ════════════════════════════════════════════
     #  订单（属于产品）
@@ -276,7 +416,7 @@ class Database:
                        FROM orders o
                        LEFT JOIN products p ON o.product_id=p.id
                        LEFT JOIN brands b ON p.brand_id=b.id
-                       WHERE 1=1"""
+                       WHERE COALESCE(o.deleted_at,'')=''"""
             params = []
             if product_id:
                 query += " AND o.product_id=?"
@@ -289,8 +429,12 @@ class Database:
                 params.append(status)
             if keyword:
                 like = f"%{keyword}%"
-                query += " AND (o.order_no LIKE ? OR o.customer LIKE ? OR o.notes LIKE ? OR p.name LIKE ?)"
-                params.extend([like, like, like, like])
+                # 收货人 / 电话 / 商品名 / 订单号 / 备注 都要能搜到——
+                # 导进来的单大多只填了收货人，只搜 customer 会「明明有这单却搜不到」
+                query += (" AND (o.order_no LIKE ? OR o.customer LIKE ? OR o.notes LIKE ?"
+                          " OR p.name LIKE ? OR o.goods_name LIKE ?"
+                          " OR o.receiver_name LIKE ? OR o.receiver_phone LIKE ?)")
+                params.extend([like, like, like, like, like, like, like])
             query += " ORDER BY o.created_at DESC"
             return [dict(r) for r in conn.execute(query, params).fetchall()]
 
@@ -327,9 +471,12 @@ class Database:
             values = [product_id, order_no, customer, quantity, notes,
                       ship_days, order_type, goods_name, spec,
                       receiver_name, receiver_phone, receiver_addr, amount, shop_type]
-            if status:
-                fields.append("status")
-                values.append(status)
+            # 新建单的初始状态按类型定，别让所有单都从「待发货」开始：
+            # 预售要先跟客户确认延发，预存是挂账、现货直接等着发
+            if not status:
+                status = "confirm_delay" if order_type == "presale" else "ready"
+            fields.append("status")
+            values.append(status)
             if created_at:
                 fields.append("created_at")
                 values.append(created_at)
@@ -349,9 +496,33 @@ class Database:
             sets = ",".join(f"{k}=?" for k in fields)
             conn.execute(f"UPDATE orders SET {sets} WHERE id=?", (*fields.values(), order_id))
 
-    def delete_order(self, order_id):
+    def unify_order_status(self):
+        """旧状态 → 四步状态机：待确认延发 / 待生产 / 待发货 / 已发货。
+
+        预售单要走完全程（客户先同意延发，再报窑口做，做好拿货，最后发），
+        现货只走后两步，预存单挂账不推进。
+
+        · pending / confirm / stored / cancelled → ready（都还没发货）
+        · done / completed → shipped
+        · producing 保留：它现在正式是「待生产」这一步，不能再被抹成 ready
+        · 其它认不出的 → ready
+        """
         with self._conn() as conn:
-            conn.execute("DELETE FROM orders WHERE id=?", (order_id,))
+            conn.execute(
+                "UPDATE orders SET status='ready' "
+                "WHERE status IN ('pending','confirm','stored','cancelled')")
+            conn.execute(
+                "UPDATE orders SET status='shipped' "
+                "WHERE status IN ('done','completed')")
+            conn.execute(
+                "UPDATE orders SET status='ready' "
+                "WHERE status NOT IN ('confirm_delay','producing','ready','shipped')")
+
+    def delete_order(self, order_id):
+        """软删除：留 deleted_at，撤回就是清空它。"""
+        with self._conn() as conn:
+            conn.execute("UPDATE orders SET deleted_at=datetime('now','localtime') WHERE id=?",
+                         (order_id,))
 
     def delete_orders(self, order_ids):
         """批量删订单，一个事务里做完，中途失败全回滚。返回实际删掉的行数。"""
@@ -360,7 +531,8 @@ class Database:
             return 0
         marks = ",".join("?" * len(ids))
         with self._conn() as conn:
-            cur = conn.execute(f"DELETE FROM orders WHERE id IN ({marks})", ids)
+            cur = conn.execute(
+                f"UPDATE orders SET deleted_at=datetime('now','localtime') WHERE id IN ({marks})", ids)
             return cur.rowcount
 
     def order_counts_by_product(self):
@@ -368,7 +540,8 @@ class Database:
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT product_id, COUNT(*) AS c FROM orders "
-                "WHERE product_id IS NOT NULL GROUP BY product_id").fetchall()
+                "WHERE product_id IS NOT NULL AND COALESCE(deleted_at,'')='' "
+                "GROUP BY product_id").fetchall()
         return {r["product_id"]: r["c"] for r in rows}
 
     def purge_orphan_products(self):
@@ -402,8 +575,4 @@ class Database:
             conn.execute("INSERT INTO activity_log (user_id, username, action, details) VALUES (?,?,?,?)",
                          (user_id, username, action, details))
 
-    def get_logs(self, limit=50):
-        with self._conn() as conn:
-            return [dict(r) for r in conn.execute(
-                "SELECT * FROM activity_log ORDER BY created_at DESC LIMIT ?", (limit,)
-            ).fetchall()]
+

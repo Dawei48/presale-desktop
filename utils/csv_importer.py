@@ -186,8 +186,8 @@ def import_csv_file(db, path, use_ai=True):
                 pid = fallback_pid
 
         otype = detect_order_type(notes)
-        # 初始状态跟着类型走：预售要先跟客户确认延发，预存直接挂账，现货等发货
-        init_status = {"presale": "confirm", "stored": "stored", "normal": "ready"}[otype]
+        # 状态只有「待发货」。类型（预售/现货/预存）另外记，决定要不要报窑口
+        init_status = "ready"
         db.add_order(
             product_id=pid,
             quantity=qty,

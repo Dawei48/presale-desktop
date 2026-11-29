@@ -20,6 +20,17 @@ import json
 import os
 import sys
 
+# 打包成 --windowed 后 sys.stdout / sys.stderr 是 None（没有控制台）。
+# pywebview 注入 JS 桥接时会逐条记录错误日志，日志一走 stderr 就抛异常，
+# get_functions 半路中断 → window.pywebview.api 变成空对象 {}：
+# 界面照样画出来，但所有按钮点了没反应（v2.2.0 的「创建账号」点了不动就是这个）。
+# 兜底把这两个流指到空设备，日志写不出去也不会炸。
+if getattr(sys, "frozen", False):
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
 import webview
 
 from config import DB_PATH, DATA_DIR, _find_resource
@@ -112,6 +123,13 @@ def launch():
         return
     backup_local_db()
     db = Database()
+    db.unify_order_status()          # 旧七态 → 四步状态机
+    try:
+        n = db.purge_expired_deletions(7)   # 软删超过 7 天的彻底清掉
+        if n:
+            print(f"清理了 {n} 条已删除数据（超过 7 天）")
+    except Exception:
+        pass
 
     index = _find_resource("web/index.html")
     if not os.path.exists(index):
@@ -129,7 +147,7 @@ def launch():
         background_color="#FAF9F7" if theme == "light" else "#0F0F0F",
         js_api=api,
     )
-    api.window = window
+    api._window = window
     window.events.shown += lambda: apply_dark_titlebar(theme)
     webview.start(debug=("--debug" in sys.argv), private_mode=False)
 

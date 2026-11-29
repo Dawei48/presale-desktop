@@ -563,6 +563,27 @@ background-clip:content-box;border:3px solid transparent}
 :root{--danger-ink:#E5544B;--danger-soft:rgba(229,84,75,.12)}
 [data-theme="light"]{--danger-ink:#B4302A;--danger-soft:rgba(180,48,42,.1)}
 
+/* 退出登录：平时半透明，hover 才明显 —— 平时用不着它 */
+.who{position:relative}
+.logout{
+  position:absolute;right:-4px;top:50%;transform:translateY(-50%);
+  appearance:none;border:0;background:transparent;cursor:pointer;
+  font:inherit;font-size:11px;color:var(--ink-4);padding:3px 6px;border-radius:5px;
+  opacity:0;transition:opacity .16s var(--ease-out),background .16s,color .16s;
+}
+.who:hover .logout{opacity:1}
+.logout:hover{background:var(--hover);color:var(--ink-2)}
+
+/* 侧栏序号：告诉她先做哪个 */
+.nav .step{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:16px;height:16px;border-radius:50%;margin-right:7px;
+  font-size:10.5px;font-style:normal;font-weight:600;
+  color:var(--ink-4);background:rgba(245,244,241,.07);
+  vertical-align:1px;
+}
+.nav.on .step{color:var(--signal);background:var(--signal-soft)}
+
 /* hidden 属性会被上面的 display:flex 覆盖，必须显式关掉 */
 .bulkbar[hidden]{display:none}
 
@@ -761,3 +782,180 @@ body,body *{
 /* 任何情况下按钮都不许溢出压到相邻列 */
 .acts{display:flex;justify-content:flex-end;gap:2px;min-width:0;overflow:hidden}
 .acts .act{flex:0 0 auto}
+
+/* ── 订单表单顶部的「窑口 → 产品」两级选择 ──
+   并排两个，因为它俩是一对，不能拆到上下两行去 */
+.picker2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.picker2 label{display:block;min-width:0}
+.picker2 label > span{display:block;font-size:12px;color:var(--ink-3);margin-bottom:6px}
+.picker2 select{width:100%;height:34px;padding:0 10px;border-radius:8px;
+  background:var(--sunken);color:var(--ink);border:1px solid var(--hair-2);
+  font:inherit;font-size:13px;cursor:pointer}
+.picker2 select:focus{outline:none;border-color:var(--signal)}
+
+/* ══════════════════════════════════════════════════════════════
+   首次启动的建账号页
+   一个输入框、一个按钮，别的一概不放 —— 这是全屏第一印象，
+   摆满东西只会让人不知道从哪下手
+   ══════════════════════════════════════════════════════════════ */
+.welcome{
+  position:fixed;inset:0;z-index:200;background:var(--ground);
+  display:flex;align-items:center;justify-content:center;
+}
+.welcome[hidden]{display:none}
+.welcome-inner{width:100%;max-width:440px;text-align:center;padding:0 32px}
+.welcome-seal{width:104px;height:104px;object-fit:contain;margin-bottom:28px}
+.welcome-inner h1{font-size:40px;font-weight:600;letter-spacing:.06em;margin-bottom:14px}
+.welcome-sub{font-size:15px;color:var(--ink-3);margin-bottom:34px}
+.welcome-inner input{
+  width:100%;height:48px;padding:0 16px;border-radius:10px;
+  background:var(--sunken);border:1px solid var(--hair-2);
+  color:var(--ink);font:inherit;font-size:15px;text-align:center;
+}
+.welcome-inner input:focus{outline:none;border-color:var(--signal)}
+.welcome-inner input + input{margin-top:10px}
+.welcome-go{width:100%;height:46px;margin-top:14px;font-size:15px}
+.welcome-tip{margin-top:22px;font-size:12.5px;color:var(--ink-4)}
+
+
+/* ── 行内状态胶囊（v1.5.4 的手感：点一下就能推进）─────────────── */
+.state.chip{appearance:none;border:1px solid var(--hair);background:transparent;
+  font:inherit;font-size:12.5px;padding:3px 8px;border-radius:999px;cursor:pointer;
+  transition:background .12s ease,border-color .12s ease}
+.state.chip:hover{border-color:var(--hair-2);background:var(--hover)}
+.state.chip:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+.state.chip .caret{font-size:10px;opacity:.6;margin-left:2px;transition:opacity .12s}
+.state.chip:hover .caret{opacity:1}
+.state.chip.static{cursor:default;border-color:transparent}
+.state.chip.static:hover{border-color:transparent;background:transparent}
+
+.statusmenu{position:fixed;z-index:70;min-width:180px;padding:6px;
+  background:var(--raise);border:1px solid var(--hair-2);border-radius:10px;
+  box-shadow:var(--shadow-2)}
+.statusmenu .sm-head{font-size:11.5px;color:var(--ink-4);padding:4px 8px 6px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.statusmenu .sm-item{display:flex;align-items:center;gap:8px;width:100%;
+  appearance:none;border:0;background:transparent;font:inherit;font-size:13px;
+  color:var(--ink);padding:7px 9px;border-radius:7px;cursor:pointer;text-align:left}
+.statusmenu .sm-item:hover{background:var(--hover)}
+.statusmenu .sm-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:0 0 6px}
+.filters .fsep{width:1px;height:18px;background:var(--hair-2);margin:0 6px;align-self:center}
+
+
+/* ── 首页 / 今天（v1.5.4 仪表盘）───────────────────────────── */
+.home{display:flex;flex-direction:column;gap:14px;padding:4px 2px 24px}
+.home .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.home .card{appearance:none;text-align:left;font:inherit;cursor:pointer;
+  background:var(--raise);border:1px solid var(--hair);border-radius:var(--r-lg);
+  padding:14px 15px 12px;transition:border-color .12s ease,transform .12s ease}
+.home .card:hover{border-color:var(--hair-2);transform:translateY(-1px)}
+.home .card .c-label{font-size:12.5px;color:var(--ink-3)}
+.home .card .c-num{font-size:30px;line-height:1.15;margin:4px 0 2px;color:var(--ink);
+  font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.home .card .c-hint{font-size:11.5px;color:var(--ink-4)}
+.home .card.zero .c-num{color:var(--ink-4)}
+
+.home .home-cta{display:flex;align-items:center;justify-content:space-between;gap:14px;
+  background:var(--raise);border:1px solid var(--hair);border-radius:var(--r-lg);padding:14px 16px}
+.home .home-cta.hot{border-color:color-mix(in srgb, var(--signal) 40%, transparent);
+  background:color-mix(in srgb, var(--signal) 7%, var(--raise))}
+.home .home-cta .cta-t{font-size:14px;color:var(--ink);font-weight:600}
+.home .home-cta .cta-s{font-size:12px;color:var(--ink-3);margin-top:3px}
+
+.home .recent{background:var(--raise);border:1px solid var(--hair);
+  border-radius:var(--r-lg);overflow:hidden}
+.home .recent .r-head{font-size:12px;color:var(--ink-4);padding:11px 14px 9px;
+  border-bottom:1px solid var(--hair)}
+.home .recent .r-row.head{cursor:default;color:var(--ink-4);font-size:11.5px;
+  padding:7px 14px;background:transparent}
+.home .recent .r-row.head:hover{background:transparent}
+.home .recent .r-empty{font-size:13px;color:var(--ink-4);padding:16px 14px}
+.home .recent .r-row{display:grid;grid-template-columns:1fr 130px 96px 60px;
+  align-items:center;gap:10px;padding:10px 14px;cursor:pointer;
+  border-bottom:1px solid var(--hair)}
+.home .recent .r-row:last-child{border-bottom:0}
+.home .recent .r-row:hover{background:var(--hover)}
+.home .recent .r-g{font-size:13.5px;color:var(--ink);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.home .recent .r-c{font-size:12.5px;color:var(--ink-3);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.home .recent .r-d{font-size:12px;color:var(--ink-4);text-align:right;
+  font-variant-numeric:tabular-nums}
+@media (max-width:1180px){
+  .home .cards{grid-template-columns:repeat(2,1fr)}
+}
+
+.kilnexport{min-width:252px}
+.kilnexport .sm-item.dim{color:var(--ink-4)}
+
+/* ── 设置页：团队 / 操作记录 ──────────────────────────────── */
+.trow{display:grid;grid-template-columns:1fr 120px 200px;align-items:center;gap:10px;
+  padding:10px 14px;border-bottom:1px solid var(--hair)}
+.trow:last-of-type{border-bottom:0}
+.trow:hover{background:var(--hover)}
+.trow .t-who{display:flex;flex-direction:column;gap:2px;min-width:0}
+.trow .t-who b{font-size:13.5px;color:var(--ink);font-weight:600}
+.trow .t-sub{font-size:11.5px;color:var(--ink-4)}
+.trow .t-acts{display:flex;gap:4px;justify-content:flex-end;align-items:center}
+.t-role{font:inherit;font-size:12.5px;color:var(--ink-2);
+  background:var(--raise);border:1px solid var(--hair);border-radius:var(--r-sm);
+  padding:4px 8px;height:28px}
+.t-me{font-size:11.5px;color:var(--ink-4)}
+.t-role:disabled{opacity:.45}
+.trow.head{cursor:default;color:var(--ink-4);font-size:11.5px;padding:7px 14px;
+  background:transparent;border-bottom:1px solid var(--hair)}
+.trow.head:hover{background:transparent}
+.trow.head .t-acts{justify-content:flex-end}
+.t-none{font-size:12.5px;color:var(--ink-4);padding:14px}
+.t-add{display:grid;grid-template-columns:1fr 1fr 1fr 110px 90px;gap:8px;
+  padding:12px 14px;border-top:1px solid var(--hair);background:var(--sunken)}
+.t-add input,.t-pwd input{font:inherit;font-size:13px;color:var(--ink);
+  background:var(--raise);border:1px solid var(--hair);border-radius:var(--r-sm);
+  padding:6px 9px;height:32px;min-width:0}
+.t-add input:focus,.t-pwd input:focus{outline:none;border-color:var(--hair-2)}
+.t-pwd{grid-column:1 / -1;display:flex;gap:8px;padding-top:8px}
+.trow.log{grid-template-columns:200px 1fr 90px}
+.trow.log .t-detail{font-size:12.5px;color:var(--ink-2);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.trow.log .t-time{font-size:11.5px;color:var(--ink-4);text-align:right;
+  font-variant-numeric:tabular-nums}
+
+/* ── 搜索页（v1.5.4 全局搜索）────────────────────────────── */
+.sbar{display:flex;gap:8px;padding:4px 0 14px}
+.sbar input{flex:1;font:inherit;font-size:14px;color:var(--ink);
+  background:var(--raise);border:1px solid var(--hair);border-radius:var(--r-md);
+  padding:9px 12px;height:38px}
+.sbar input:focus{outline:none;border-color:var(--hair-2)}
+.s-empty{font-size:13px;color:var(--ink-4);padding:16px 14px}
+.srow{display:grid;grid-template-columns:36px 1fr 110px;align-items:center;gap:10px;
+  padding:10px 14px;border-bottom:1px solid var(--hair);cursor:pointer}
+.srow:hover{background:var(--hover)}
+.srow .s-thumb{width:34px;height:34px;border-radius:var(--r-sm);
+  background:var(--sunken) center/cover no-repeat;border:1px solid var(--hair)}
+.srow.order{grid-template-columns:1fr 110px}
+.srow .s-main{min-width:0}
+.srow .s-title{font-size:13.5px;color:var(--ink);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.srow .s-sub{font-size:11.5px;color:var(--ink-4);margin-top:2px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+
+/* ── 空状态动作 / 快捷键帮助 ─────────────────────────────── */
+.blank .blank-acts{display:flex;gap:8px;justify-content:center;margin-top:14px}
+.help{position:fixed;inset:0;z-index:80;display:flex;align-items:center;
+  justify-content:center;background:var(--scrim);backdrop-filter:blur(2px)}
+.help[hidden]{display:none}
+.help-box{width:min(420px,92vw);background:var(--raise);border:1px solid var(--hair-2);
+  border-radius:var(--r-lg);box-shadow:var(--shadow-2);padding:16px 18px}
+.help-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.help-head b{font-size:14px;color:var(--ink)}
+.help-row{display:flex;align-items:center;gap:8px;padding:6px 0;
+  border-top:1px solid var(--hair);font-size:13px;color:var(--ink-2)}
+.help-row kbd{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;
+  color:var(--ink);background:var(--sunken);border:1px solid var(--hair);
+  border-radius:4px;padding:2px 7px;min-width:22px;text-align:center}
+
+/* toast 里的撤销按钮 */
+.toast-act{appearance:none;border:0;background:transparent;font:inherit;font-size:12.5px;
+  font-weight:600;color:var(--signal);padding:2px 6px;margin-left:6px;cursor:pointer;
+  border-radius:var(--r-sm)}
+.toast-act:hover{background:var(--signal-soft)}

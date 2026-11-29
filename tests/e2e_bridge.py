@@ -6,16 +6,16 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import ctypes
+import ctypes  # noqa: E402
 try:
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception:
     pass
 
-import webview
-from config import _find_resource
-from database import Database
-from web_api import WebApi
+import webview  # noqa: E402
+from config import _find_resource  # noqa: E402
+from database import Database  # noqa: E402
+from web_api import WebApi  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots")
 os.makedirs(OUT, exist_ok=True)
