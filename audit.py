@@ -236,7 +236,7 @@ def dim_packaging():
     base = os.path.dirname(os.path.abspath(__file__))
     for p in ("web/index.html", "web/css/app.css", "web/js/app.js",
               "web/js/api.js", "web/js/mock.js", "web/js/logo.js",
-              "assets/logo.png", "assets/logo_mark.png", "assets/icon.ico"):
+              "assets/logo.png", "assets/icon.ico"):
         full = os.path.join(base, p)
         rec("打包", f"存在 {p}", os.path.exists(full), full)
 

@@ -28,3 +28,14 @@ build/
 
 # 保留 logo
 !assets/logo.png
+
+# 文档截图（README 引用，需入库）
+!docs/screenshots/*.png
+
+# 资产目录里的 png 要入库（exe 图标/logo）
+!assets/*.png
+
+# 构建产物不入库
+dist/
+dist2/
+build/
