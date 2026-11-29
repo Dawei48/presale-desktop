@@ -31,3 +31,6 @@ build/
 
 # 文档截图（README 引用，需入库）
 !docs/screenshots/*.png
+
+# 资产目录里的 png 要入库（exe 图标/logo）
+!assets/*.png

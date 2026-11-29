@@ -761,3 +761,11 @@ body,body *{
 /* 任何情况下按钮都不许溢出压到相邻列 */
 .acts{display:flex;justify-content:flex-end;gap:2px;min-width:0;overflow:hidden}
 .acts .act{flex:0 0 auto}
+
+/* ── 新建订单 / 商品 的三步选择（① 窑口 ② 商品 ③ 订单）──────── */
+.pick-row{display:flex;gap:8px;align-items:center}
+.pick-row select{flex:1 1 auto;min-width:0}
+.btn.mini{padding:5px 9px;font-size:12px;white-space:nowrap}
+.pick-preview{display:flex;gap:10px;align-items:center;margin-top:7px}
+.pick-preview img{width:56px;height:56px;object-fit:cover;border-radius:var(--r-sm);background:var(--hover)}
+.pick-meta{font-size:var(--t-micro);color:var(--ink-3);line-height:1.45}

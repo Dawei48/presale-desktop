@@ -152,14 +152,15 @@ class WebApi:
         except Exception as e:
             return _err(e)
 
-    def _manual_product(self):
-        """手录订单总要挂个商品；没有就用「手动录入」兜底。"""
+    def _manual_product(self, name="手动录入"):
+        """手录订单的总要有个商品兜底；没有窑口时挂到「手动录入」下，
+        但商品名仍然是用户填的那个，别让商品库里全叫「手动录入」。"""
         brands = self.db.get_brands()
         b = next((x for x in brands if x.get("name") == "手动录入"), None)
         bid = b["id"] if b else self.db.add_brand("手动录入")
         prods = self.db.get_products(brand_id=bid)
-        p = next((x for x in prods if x.get("name") == "手动录入"), None)
-        return p["id"] if p else self.db.add_product(bid, "手动录入")
+        p = next((x for x in prods if x.get("name") == name), None)
+        return p["id"] if p else self.db.add_product(bid, name)
 
     def save_order(self, data):
         """新增或更新订单。data 带 id 就是更新。"""
@@ -191,14 +192,31 @@ class WebApi:
                 self.db.log("编辑订单", f"订单 {oid}")
                 return {"ok": True, "data": {"id": int(oid)}}
 
-            goods = fields.get("goods_name") or "未命名商品"
-            pid = None
-            for p in self.db.get_products():
-                if p.get("name") == goods:
-                    pid = p["id"]
-                    break
+            goods = (fields.get("goods_name") or "").strip()
+            pid = data.get("product_id")
+            products = self.db.get_products()
+            bid = data.get("brand_id")
+            if pid:
+                pid = int(pid)
+                hit = next((p for p in products if p["id"] == pid), None)
+                if hit and not goods:
+                    fields["goods_name"] = hit.get("name") or ""
+            elif bid:
+                bid = int(bid)
+                hit = next((p for p in products
+                            if p.get("brand_id") == bid and (p.get("name") or "").strip() == goods), None)
+                pid = hit["id"] if hit else None
+                if pid is None and goods:
+                    try:
+                        price = float(fields.get("amount") or 0)
+                    except (TypeError, ValueError):
+                        price = 0.0
+                    pid = self.db.add_product(bid, goods, price=price)
+            elif goods:
+                hit = next((p for p in products if (p.get("name") or "").strip() == goods), None)
+                pid = hit["id"] if hit else None
             if pid is None:
-                pid = self._manual_product()
+                pid = self._manual_product(goods or "手动录入")
             fields.setdefault("customer", "")
             fields.setdefault("order_no", "")
             new_id = self.db.add_order(product_id=pid, **fields)
@@ -216,6 +234,8 @@ class WebApi:
             return _err(e)
 
     def save_product(self, data):
+        """新建 / 编辑商品。商品必须挂在一个窑口下：
+        优先 brand_id，没有就按 brand_name 找（找不到就建），都没有才落到「手动录入」。"""
         try:
             if not isinstance(data, dict):
                 return {"ok": False, "error": "参数错误"}
@@ -223,19 +243,33 @@ class WebApi:
             name = (data.get("name") or "").strip()
             if not name:
                 return {"ok": False, "error": "商品名不能为空"}
+            try:
+                price = float(data.get("price") or 0)
+            except (TypeError, ValueError):
+                price = 0.0
+            notes = (data.get("notes") or "").strip()
+            image_path = data.get("image_path") or ""
 
-            brands = self.db.get_brands()
-            b = next((x for x in brands if x.get("name") == "手动录入"), None)
-            bid = b["id"] if b else self.db.add_brand("手动录入")
+            bid = data.get("brand_id")
+            brand_name = (data.get("brand_name") or "").strip()
+            if not bid and brand_name:
+                hit = next((b for b in self.db.get_brands()
+                            if (b.get("name") or "").strip() == brand_name), None)
+                bid = hit["id"] if hit else self.db.add_brand(brand_name)
+            if not bid:
+                b = next((x for x in self.db.get_brands() if x.get("name") == "手动录入"), None)
+                bid = b["id"] if b else self.db.add_brand("手动录入")
 
             if pid:
-                self.db.update_product(int(pid), name=name,
-                                       notes=data.get("notes") or "",
-                                       image_path=data.get("image_path") or "")
+                fields = {"name": name, "price": price, "notes": notes, "brand_id": int(bid)}
+                if image_path:
+                    fields["image_path"] = image_path
+                self.db.update_product(int(pid), **fields)
+                self.db.log("编辑商品", name)
                 return {"ok": True, "data": {"id": int(pid)}}
-            new_id = self.db.add_product(bid, name, price=0,
-                                         notes=data.get("notes") or "",
-                                         image_path=data.get("image_path") or "")
+            new_id = self.db.add_product(int(bid), name, price=price,
+                                         notes=notes, image_path=image_path)
+            self.db.log("新增商品", name)
             return {"ok": True, "data": {"id": new_id}}
         except Exception as e:
             return _err(e)
@@ -368,16 +402,54 @@ class WebApi:
         except Exception as e:
             return _err(e)
 
+    def brands(self):
+        """窑口列表（含商品数），给「新建商品 / 新建订单」的下拉用。"""
+        try:
+            counts = {}
+            for p in self.db.get_products():
+                counts[p["brand_id"]] = counts.get(p["brand_id"], 0) + 1
+            out = [{"id": b["id"], "name": b["name"],
+                    "products": counts.get(b["id"], 0)} for b in self.db.get_brands()]
+            out.sort(key=lambda x: x["name"])
+            return {"ok": True, "data": out}
+        except Exception as e:
+            return _err(e)
+
+    def save_brand(self, data):
+        """新建 / 改名窑口。"""
+        try:
+            if not isinstance(data, dict):
+                return {"ok": False, "error": "参数错误"}
+            name = (data.get("name") or "").strip()
+            if not name:
+                return {"ok": False, "error": "窑口名不能为空"}
+            bid = data.get("id")
+            if bid:
+                self.db.update_brand(int(bid), name)
+                self.db.log("编辑窑口", name)
+                return {"ok": True, "data": {"id": int(bid)}}
+            for b in self.db.get_brands():
+                if (b.get("name") or "").strip() == name:
+                    return {"ok": False, "error": "这个窑口已经有了"}
+            new_id = self.db.add_brand(name)
+            self.db.log("新增窑口", name)
+            return {"ok": True, "data": {"id": new_id}}
+        except Exception as e:
+            return _err(e)
+
     def products(self):
         """同名商品合并显示，但把同名的所有 id 都带上——删的时候要删全，
-        只删第一个会留下看不见的壳。order_count 是订单数，不是商品记录数。"""
+        只删第一个会留下看不见的壳。order_count 是订单数，不是商品记录数。
+        窑口优先取商品的 brand（新建商品时选的），老数据没有 brand 才退回按名字拆。"""
         try:
             rows = self.db.get_products()
             counts = self.db.order_counts_by_product()
+            brand_name = {b["id"]: b["name"] for b in self.db.get_brands()}
             seen = {}
             for p in rows:
                 name = p.get("name") or ""
-                kiln = name.split("·")[0].strip() if "·" in name else "—"
+                kiln = brand_name.get(p.get("brand_id")) or (
+                    name.split("·")[0].strip() if "·" in name else "—")
                 key = (kiln, name)
                 if key not in seen:
                     seen[key] = {
@@ -419,17 +491,29 @@ class WebApi:
         try:
             orders = self._all_orders()
             buckets = {}
+            # 窑口以「商品所属的窑口」为准；老数据没有 brand 才退回按商品名首段拆
+            brand_name = {b["id"]: b["name"] for b in self.db.get_brands()}
+            prods = self.db.get_products()
 
             def bucket(kiln):
                 if kiln not in buckets:
                     buckets[kiln] = {"name": kiln, "products": {}, "orders": 0, "pending": 0}
                 return buckets[kiln]
 
+            prod_kiln = {p["id"]: brand_name.get(p.get("brand_id")) for p in prods}
+            prod_title = {p["id"]: (p.get("name") or "") for p in prods}
             for o in orders:
-                raw = (o.get("goods_name") or o.get("product_name") or "未命名商品").strip()
+                pid = o.get("product_id")
+                raw = (o.get("goods_name") or prod_title.get(pid)
+                       or o.get("product_name") or "未命名商品").strip()
                 parts = [x.strip() for x in raw.split("·") if x.strip()]
-                kiln = parts[0] if len(parts) > 1 else "未标注窑口"
-                product = " · ".join(parts[1:]) if len(parts) > 1 else raw
+                bn = prod_kiln.get(pid)
+                if bn:
+                    kiln = bn
+                    product = raw[len(bn):].lstrip(" ·") if raw.startswith(bn) else raw
+                else:
+                    kiln = parts[0] if len(parts) > 1 else "未标注窑口"
+                    product = " · ".join(parts[1:]) if len(parts) > 1 else raw
 
                 b = bucket(kiln)
                 b["orders"] += 1

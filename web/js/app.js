@@ -162,11 +162,13 @@
      主题切换是全局设置，永远留着。 */
   const HEAD_BTNS = {
     orders:   ['btn-new', 'btn-search', 'btn-import'],
-    kilns:    ['btn-search', 'btn-import'],
-    products: ['btn-search'],
+    kilns:    ['btn-new', 'btn-search', 'btn-import'],
+    products: ['btn-new', 'btn-search'],
     imports:  ['btn-import'],
     settings: [],
   };
+  // 「新建」按钮在不同页是不同东西：订单 / 窑口 / 商品
+  const NEW_LABEL = { orders: '新建订单', kilns: '新建窑口', products: '新建商品' };
 
   function renderHeadActions() {
     const allow = HEAD_BTNS[S.page] || [];
@@ -174,6 +176,14 @@
       const b = document.getElementById(id);
       if (b) b.style.display = allow.includes(id) ? '' : 'none';
     });
+    const nb = document.getElementById('btn-new');
+    if (nb) {
+      const t = NEW_LABEL[S.page] || '新建';
+      const span = nb.querySelector('.lbl');
+      if (span) span.textContent = t;
+      else nb.textContent = t;
+      nb.title = t;
+    }
   }
 
   function renderTools() {
@@ -468,6 +478,10 @@
 
       const acts = el('div', 'acts');
       if (!S.selectMode) {
+        const edit = el('button', 'act', '编辑');
+        edit.addEventListener('click', () => openProductEditor(p, p.kiln || ''));
+        acts.appendChild(edit);
+
         const up = el('button', 'act', p.thumb ? '换图' : '上传');
         up.addEventListener('click', async () => {
           up.disabled = true;
@@ -774,31 +788,25 @@
   }
 
   /* ── 订单表单（新建 / 编辑共用） ─────────────────────────── */
-  async function openOrderEditor(order) {
+  async function openOrderEditor(order, draft) {
     const isNew = !order;
-    const o = order || { status: 'ready', order_type: 'normal', quantity: 1 };
+    const o = Object.assign({ status: 'ready', order_type: 'normal', quantity: 1 },
+                            draft || {}, order || {});
     $('#drawer-title').textContent = isNew ? '新建订单' : '编辑订单';
 
-    // 商品名补全：把商品库已有的名字喂给 datalist，少打字也少打错
-    let names = [];
+    // ① 窑口 → ② 商品 → ③ 订单信息：先把窑口和商品读出来，后面的下拉才有内容
+    let brands = [];
+    let allProducts = [];
     try {
+      const br = await API.brands();
+      if (br.ok) brands = br.data || [];
       const pr = await API.products();
-      if (pr.ok && Array.isArray(pr.data)) {
-        names = pr.data.map(p => p.name).filter(Boolean).slice(0, 200);
-      }
+      if (pr.ok) allProducts = pr.data || [];
     } catch (_) {}
 
     const body = $('#drawer-body');
     body.textContent = '';
     const form = el('div', 'form');
-    const dl = el('datalist');
-    dl.id = 'goods-names';
-    names.forEach(n => {
-      const op = el('option');
-      op.value = n;
-      dl.appendChild(op);
-    });
-    body.appendChild(dl);
 
     const field = (label, key, opts) => {
       opts = opts || {};
@@ -844,12 +852,128 @@
       return input;
     };
 
+    /* ── 第 1 步：窑口 ───────────────────────────────────── */
+    const kiloWrap = el('label', 'full');
+    kiloWrap.appendChild(el('span', null, '① 窑口'));
+    const kiloRow = el('div', 'pick-row');
+    const kiloSel = el('select');
+    kiloRow.appendChild(kiloSel);
+    const kilAdd = el('button', 'btn btn-quiet mini', '＋ 新建窑口');
+    kiloRow.appendChild(kilAdd);
+    kiloWrap.appendChild(kiloRow);
+    form.appendChild(kiloWrap);
+
+    /* ── 第 2 步：商品（带图片预览）──────────────────────── */
+    const goodsWrap = el('label', 'full');
+    goodsWrap.appendChild(el('span', null, '② 商品'));
+    const goodsRow = el('div', 'pick-row');
+    const goodsSel = el('select');
+    goodsRow.appendChild(goodsSel);
+    const goodsAdd = el('button', 'btn btn-quiet mini', '＋ 新建商品');
+    goodsRow.appendChild(goodsAdd);
+    goodsWrap.appendChild(goodsRow);
+    const goodsPrev = el('div', 'pick-preview');
+    goodsWrap.appendChild(goodsPrev);
+    form.appendChild(goodsWrap);
+
+    let curBrand = o.brand || '';
+    let curProductId = '';
+
+    function fillBrands() {
+      kiloSel.textContent = '';
+      brands.forEach(b => {
+        const op = el('option', null, b.name + (b.products ? '（' + b.products + ' 款）' : ''));
+        op.value = b.name;
+        kiloSel.appendChild(op);
+      });
+      if (!brands.length) {
+        const op = el('option', null, '还没有窑口，点右边新建');
+        op.value = '';
+        kiloSel.appendChild(op);
+      }
+      kiloSel.value = brands.some(b => b.name === curBrand) ? curBrand : (brands[0] || {}).name || '';
+      curBrand = kiloSel.value;
+    }
+
+    function productsOf(name) {
+      return allProducts.filter(p => (p.kiln || '') === name);
+    }
+
+    function fillGoods(preferId) {
+      const list = productsOf(curBrand);
+      goodsSel.textContent = '';
+      list.forEach(p => {
+        const op = el('option', null, p.name + (p.order_count ? '　已有 ' + p.order_count + ' 单' : ''));
+        op.value = String(p.id);
+        goodsSel.appendChild(op);
+      });
+      if (!list.length) {
+        const op = el('option', null, '这个窑口还没有商品，点右边新建');
+        op.value = '';
+        goodsSel.appendChild(op);
+      }
+      const want = preferId || curProductId;
+      goodsSel.value = list.some(p => String(p.id) === String(want))
+        ? String(want) : (list[0] ? String(list[0].id) : '');
+      curProductId = goodsSel.value;
+      showPreview();
+    }
+
+    function showPreview() {
+      goodsPrev.textContent = '';
+      const p = allProducts.find(x => String(x.id) === String(curProductId));
+      if (!p) return;
+      if (p.thumb) {
+        const img = el('img');
+        img.src = p.thumb;
+        img.alt = '';
+        goodsPrev.appendChild(img);
+      }
+      const meta = el('span', 'pick-meta',
+        (p.notes ? p.notes : '') + (p.image_path ? '' : '　（还没有图片，去商品库上传）'));
+      goodsPrev.appendChild(meta);
+    }
+
+    fillBrands();
+    fillGoods(o.product_id);
+
+    kiloSel.addEventListener('change', () => {
+      curBrand = kiloSel.value;
+      fillGoods(null);
+    });
+    goodsSel.addEventListener('change', () => {
+      curProductId = goodsSel.value;
+      showPreview();
+    });
+    kilAdd.addEventListener('click', async () => {
+      // 用抽屉建窑口，不用 window.prompt（WebView2 里 prompt 不可用）
+      const draft = {};
+      form.querySelectorAll('[data-key]').forEach(inp => { draft[inp.dataset.key] = inp.value; });
+      draft.product_id = curProductId;
+      openKilnEditor(null, (id, name) => {
+        brands.push({ id, name, products: 0 });
+        curBrand = name;
+        draft.brand = name;
+        openOrderEditor(order, draft);
+      });
+    });
+    goodsAdd.addEventListener('click', async () => {
+      if (!curBrand) return toast('先在左边选或新建一个窑口', 'warn');
+      // 先把已填的订单内容存下来，建完商品再原样填回去
+      const draft = {};
+      form.querySelectorAll('[data-key]').forEach(inp => { draft[inp.dataset.key] = inp.value; });
+      draft.product_id = curProductId;
+      await openProductEditor(null, curBrand, async newId => {
+        const pr = await API.products();
+        allProducts = pr.ok ? pr.data || [] : allProducts;
+        closeDrawer();
+        draft.product_id = newId;
+        openOrderEditor(order, draft);
+      });
+    });
+
     field('客户', 'receiver_name', { placeholder: '收货人', required: true });
     field('电话', 'receiver_phone', { placeholder: '手机号' });
-    field('商品名称', 'goods_name', {
-      full: true, required: true, list: 'goods-names',
-      placeholder: '可以从下拉里选，也可以直接打',
-    });
     field('规格', 'spec', { placeholder: '如 110ml / 32cm' });
     field('数量', 'quantity', { type: 'number', default: 1 });
     field('订单号', 'order_no', { placeholder: '可留空，批量导入时才有' });
@@ -897,9 +1021,12 @@
       if (!data.receiver_name || !String(data.receiver_name).trim()) {
         return toast('客户名字还没填', 'warn');
       }
-      if (!data.goods_name || !String(data.goods_name).trim()) {
-        return toast('商品名称还没填', 'warn');
+      if (!curProductId) {
+        return toast('先选一个商品，没有就点「＋ 新建商品」', 'warn');
       }
+      const prod = allProducts.find(x => String(x.id) === String(curProductId));
+      data.product_id = Number(curProductId);
+      data.goods_name = prod ? prod.name : '';
       save.disabled = true;
       save.textContent = '保存中…';
       const r = await API.saveOrder(data);
@@ -916,6 +1043,175 @@
     cancel.addEventListener('click', () => (order ? openDrawer(order) : closeDrawer()));
     foot.appendChild(cancel);
 
+    openDrawerShell();
+  }
+
+  /* ── 新建 / 编辑窑口 ─────────────────────────────────────── */
+  function openKilnEditor(kiln, onSaved) {
+    const k = kiln || { name: '' };
+    $('#drawer-title').textContent = kiln ? '编辑窑口' : '新建窑口';
+    const body = $('#drawer-body');
+    body.textContent = '';
+    const form = el('div', 'form');
+
+    const wrap = el('label', 'full');
+    wrap.appendChild(el('span', null, '窑口名称'));
+    const input = el('input');
+    input.value = k.name || '';
+    input.placeholder = '如 玉柏 / 云山片玉 / 三方器合';
+    wrap.appendChild(input);
+    form.appendChild(wrap);
+
+    const tip = el('label', 'full');
+    tip.appendChild(el('span', 'pick-meta',
+      '窑口建好后，商品和订单都挂在它下面，生产单也按窑口出。'));
+    form.appendChild(tip);
+    body.appendChild(form);
+
+    const foot = $('#drawer-foot');
+    foot.textContent = '';
+    const save = el('button', 'btn btn-primary', kiln ? '保存' : '建好这个窑口');
+    save.addEventListener('click', async () => {
+      const name = input.value.trim();
+      if (!name) return toast('窑口名还没填', 'warn');
+      save.disabled = true;
+      const r = await API.saveBrand({ id: kiln ? (kiln.brand_id || kiln.id) : undefined, name });
+      save.disabled = false;
+      if (!r.ok) return toast(r.error || '保存失败', 'warn');
+      closeDrawer();
+      toast(kiln ? '已保存' : '窑口已建好');
+      if (onSaved) onSaved(r.data.id, name); else load();
+    });
+    foot.appendChild(save);
+
+    const cancel = el('button', 'btn btn-quiet', '取消');
+    cancel.addEventListener('click', closeDrawer);
+    foot.appendChild(cancel);
+    openDrawerShell();
+  }
+
+  /* ── 新建 / 编辑商品（① 选窑口 ② 填名称/价格 ③ 传图片）──── */
+  async function openProductEditor(product, presetBrand, onSaved) {
+    const isNew = !product;
+    $('#drawer-title').textContent = isNew ? '新建商品' : '编辑商品';
+    let brands = [];
+    try { const br = await API.brands(); if (br.ok) brands = br.data || []; } catch (_) {}
+    let imagePath = product ? (product.image_path || '') : '';
+
+    const body = $('#drawer-body');
+    body.textContent = '';
+    const form = el('div', 'form');
+
+    // ① 窑口
+    const bWrap = el('label', 'full');
+    bWrap.appendChild(el('span', null, '① 窑口'));
+    const bRow = el('div', 'pick-row');
+    const bSel = el('select');
+    brands.forEach(b => {
+      const op = el('option', null, b.name);
+      op.value = b.name;
+      bSel.appendChild(op);
+    });
+    if (!brands.length) {
+      const op = el('option', null, '还没有窑口，先新建一个');
+      op.value = '';
+      bSel.appendChild(op);
+    }
+    const bAdd = el('button', 'btn btn-quiet mini', '＋ 新建窑口');
+    bRow.appendChild(bSel);
+    bRow.appendChild(bAdd);
+    bWrap.appendChild(bRow);
+    form.appendChild(bWrap);
+    if (presetBrand) bSel.value = presetBrand;
+    else if (product && product.kiln) bSel.value = product.kiln;
+
+    // ② 商品信息
+    const nWrap = el('label', 'full');
+    nWrap.appendChild(el('span', null, '② 商品名称'));
+    const nInput = el('input');
+    nInput.value = product ? (product.name || '') : '';
+    nInput.placeholder = '如 青花缠枝莲盖碗';
+    nWrap.appendChild(nInput);
+    form.appendChild(nWrap);
+
+    const pWrap = el('label');
+    pWrap.appendChild(el('span', null, '单价'));
+    const pBox = el('div', 'money');
+    pBox.appendChild(el('span', null, '¥'));
+    const pInput = el('input');
+    pInput.type = 'number';
+    pInput.placeholder = '0';
+    pBox.appendChild(pInput);
+    pWrap.appendChild(pBox);
+    form.appendChild(pWrap);
+
+    const sWrap = el('label');
+    sWrap.appendChild(el('span', null, '规格 / 备注'));
+    const sInput = el('input');
+    sInput.placeholder = '如 110ml / 32cm';
+    if (product && product.notes) sInput.value = product.notes;
+    sWrap.appendChild(sInput);
+    form.appendChild(sWrap);
+
+    // ③ 图片
+    const iWrap = el('label', 'full');
+    iWrap.appendChild(el('span', null, '③ 商品图片'));
+    const iRow = el('div', 'pick-row');
+    const iBtn = el('button', 'btn btn-quiet mini', imagePath ? '换一张图片' : '选择图片');
+    const iState = el('span', 'pick-meta', imagePath ? '已选好图片' : '还没选图片');
+    iRow.appendChild(iBtn);
+    iRow.appendChild(iState);
+    iWrap.appendChild(iRow);
+    form.appendChild(iWrap);
+    iBtn.addEventListener('click', async () => {
+      iBtn.disabled = true;
+      const pick = await API.pickImage();
+      iBtn.disabled = false;
+      if (!pick.ok) return toast(pick.error || '没选文件', 'warn');
+      imagePath = pick.data.path;
+      iState.textContent = '已选好图片';
+      iBtn.textContent = '换一张图片';
+    });
+
+    bAdd.addEventListener('click', () => {
+      openKilnEditor(null, (id, name) => {
+        bSel.appendChild(Object.assign(el('option', null, name), { value: name }));
+        bSel.value = name;
+        openProductEditor(product, name, onSaved);   // 回到商品表单
+      });
+    });
+
+    body.appendChild(form);
+
+    const foot = $('#drawer-foot');
+    foot.textContent = '';
+    const save = el('button', 'btn btn-primary', isNew ? '保存商品' : '保存修改');
+    save.addEventListener('click', async () => {
+      const name = nInput.value.trim();
+      if (!name) return toast('商品名还没填', 'warn');
+      if (!bSel.value) return toast('先选一个窑口', 'warn');
+      save.disabled = true;
+      const payload = {
+        id: product ? product.id : undefined,
+        brand_name: bSel.value,
+        name,
+        price: pInput.value || 0,
+        notes: sInput.value.trim(),
+        image_path: imagePath,
+      };
+      const r = await API.saveProduct(payload);
+      save.disabled = false;
+      if (!r.ok) return toast(r.error || '保存失败', 'warn');
+      toast(isNew ? '商品已建好' : '已保存');
+      if (onSaved) { await onSaved(r.data.id); return; }
+      closeDrawer();
+      load();
+    });
+    foot.appendChild(save);
+
+    const cancel = el('button', 'btn btn-quiet', '取消');
+    cancel.addEventListener('click', closeDrawer);
+    foot.appendChild(cancel);
     openDrawerShell();
   }
 
@@ -1024,7 +1320,11 @@
     $('#bulk-cancel').addEventListener('click', exitSelect);
 
     $('#btn-search').addEventListener('click', openCmd);
-    $('#btn-new').addEventListener('click', () => openOrderEditor(null));
+    $('#btn-new').addEventListener('click', () => {
+      if (S.page === 'kilns') return openKilnEditor(null);
+      if (S.page === 'products') return openProductEditor(null, '');
+      openOrderEditor(null);
+    });
     $('#scrim').addEventListener('click', closeDrawer);
     $('#drawer-close').addEventListener('click', closeDrawer);
     $('#btn-import').addEventListener('click', async () => {

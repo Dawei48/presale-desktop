@@ -74,6 +74,8 @@
     deleteProducts: (ids)           => call('delete_products', ids),
     deleteOrders:   (ids)           => call('delete_orders', ids),
     deleteKiln:     (name)          => call('delete_kiln', name),
+    brands:         ()              => call('brands'),
+    saveBrand:      (data)          => call('save_brand', data),
     purgeOrphans:   ()              => call('purge_orphan_products'),
     pickImage:      ()              => call('pick_image'),
     exportProduction: (opts)        => call('export_production', opts || {}),
