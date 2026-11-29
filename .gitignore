@@ -28,3 +28,6 @@ build/
 
 # 保留 logo
 !assets/logo.png
+
+# 文档截图（README 引用，需入库）
+!docs/screenshots/*.png
