@@ -3,7 +3,6 @@
 
 跑法：D:\\web3\\mc-venv\\Scripts\\python.exe tests/ui_flow_playwright.py
 """
-import json
 import os
 import subprocess
 import sys

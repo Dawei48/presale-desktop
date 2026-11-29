@@ -12,16 +12,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
-import ctypes
+import ctypes  # noqa: E402
 try:
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
 except Exception:
     pass
 
-import webview
-from config import _find_resource
-import database
-from web_api import WebApi
+import webview  # noqa: E402
+from config import _find_resource  # noqa: E402
+import database  # noqa: E402
+from web_api import WebApi  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix="fxyui_")
 DB = os.path.join(TMP, "ui.db")

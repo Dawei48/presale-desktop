@@ -12,8 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
-import database
-import web_api
+import database  # noqa: E402
+import web_api  # noqa: E402
 
 FAILS = []
 
