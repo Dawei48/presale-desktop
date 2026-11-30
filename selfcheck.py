@@ -365,6 +365,38 @@ def main():
     _n = db.purge_expired_deletions(7)
     check("超过 7 天的真删掉", _n >= 1 and db.get_order(_to) is None, str(_n))
 
+    print("\n[17] 导出图片不能丢（同款多单、路径搬家）")
+    import shutil as _sh
+    from PIL import Image as _I2
+    from utils.docx_export_slip import collect_presale_items
+    from utils.image_utils import prepare_product_image as _prep, resolve_image_path as _resolve
+    from config import IMAGES_DIR as _IMG
+    _src2 = os.path.join(tempfile.gettempdir(), "fx_img2.png")
+    _I2.new("RGB", (400, 400), (60, 90, 140)).save(_src2)
+    _real = _prep(_src2, os.path.join(tempfile.gettempdir(), "fx_i2"))
+    _fake_rows = [
+        {"id": 1, "product_id": 1, "product_name": "古官青玉牡丹大可乐杯",
+         "goods_name": "古官青玉牡丹大可乐杯", "product_image_path": "",
+         "quantity": 1, "created_at": "2026-11-20 12:00:00", "order_type": "presale"},
+        {"id": 2, "product_id": 2, "product_name": "古官青玉牡丹大可乐杯",
+         "goods_name": "古官青玉牡丹大可乐杯", "product_image_path": _real,
+         "quantity": 1, "created_at": "2026-11-21 12:00:00", "order_type": "presale"},
+    ]
+    _items = collect_presale_items(_fake_rows)
+    check("同款两单合并成一行", len(_items) == 1, str(len(_items)))
+    check("合并后图片还在（取有图那单）", bool(_items[0]["image"]), _items[0]["image"])
+    _copy = os.path.join(_IMG, "fx_move_test.jpg")
+    _sh.copy2(_real, _copy)
+    _oldp = os.path.join(tempfile.gettempdir(), "旧目录", "fx_move_test.jpg")
+    check("旧路径失效时按 data/images 同名文件兜底",
+          _resolve(_oldp) == _copy, _resolve(_oldp))
+    for _f in (_src2, _real, _copy):
+        try:
+            os.remove(_f)
+        except OSError:
+            pass
+
+
     print("\n" + "=" * 60)
     if FAILS:
         print(f"FAILED {len(FAILS)}")

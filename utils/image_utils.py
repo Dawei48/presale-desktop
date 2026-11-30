@@ -67,3 +67,28 @@ def prepare_product_image(src, dest_dir, seal_border=True, max_side=MAX_SIDE):
         dest = os.path.join(dest_dir, f"{uuid.uuid4().hex[:12]}.jpg")
         im.save(dest, "JPEG", quality=QUALITY, optimize=True, progressive=True)
     return dest
+
+
+def resolve_image_path(path):
+    """把库里记的图片路径解析成真的存在的那一个。
+
+    库里的 image_path 是绝对路径，一旦 data 目录被移动/改名（升级换目录、
+    整个文件夹搬家）全部失效，导出的表就变成一列「—」。所以按三级兜底：
+      1) 原路径还在 → 直接用
+      2) 原路径不在 → 到当前 data/images 下按同名文件找（文件通常还在）
+      3) 都没有 → 返回空，让调用方画「—」
+    """
+    if not path:
+        return ""
+    if str(path).startswith("http"):
+        return path
+    if os.path.exists(path):
+        return path
+    try:
+        from config import IMAGES_DIR
+        cand = os.path.join(IMAGES_DIR, os.path.basename(path))
+        if os.path.exists(cand):
+            return cand
+    except Exception:
+        pass
+    return ""

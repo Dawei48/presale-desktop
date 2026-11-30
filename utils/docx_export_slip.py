@@ -124,6 +124,11 @@ def _row_height(row, cm):
 
 
 def _image_stream(path, max_px=520):
+    try:
+        from utils.image_utils import resolve_image_path
+        path = resolve_image_path(path)
+    except Exception:
+        pass
     if not path:
         return None
     try:
@@ -223,14 +228,18 @@ def collect_presale_items(orders):
         if unit <= 0 and qty:
             unit = amount / qty if amount else 0.0
 
+        img = (o.get("product_image_path") or o.get("image_path") or "")
         it = items.get(key)
         if it is None:
             it = items[key] = {
                 "name": name, "qty": 0, "prices": [], "dates": [], "notes": [],
-                "image": (o.get("product_image_path") or o.get("image_path") or ""),
+                "image": img,
                 "first_id": int(o.get("id") or 0),
                 "first_key": None,
             }
+        elif img and not it["image"]:
+            # 同款多单里，只要有一单带图就用它——不要把整行图片弄丢
+            it["image"] = img
         it["qty"] += qty
         if unit > 0:
             it["prices"].append(unit)

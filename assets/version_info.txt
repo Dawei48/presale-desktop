@@ -1,8 +1,8 @@
 # PyInstaller 版本信息 —— 让 exe 带着正规的版本/厂商信息，杀软对无信息的自解压包更敏感
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(3, 0, 0, 0),
-    prodvers=(3, 0, 0, 0),
+    filevers=(3, 0, 1, 0),
+    prodvers=(3, 0, 1, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -16,12 +16,12 @@ VSVersionInfo(
         '080404b0',
         [StringStruct('CompanyName', '景德镇 放心预'),
          StringStruct('FileDescription', '放心预 · 陶瓷预售协同'),
-         StringStruct('FileVersion', '3.0.0'),
+         StringStruct('FileVersion', '3.0.1'),
          StringStruct('InternalName', 'presale-desktop'),
          StringStruct('LegalCopyright', 'MIT License'),
          StringStruct('OriginalFilename', 'presale-desktop.exe'),
          StringStruct('ProductName', '放心预'),
-         StringStruct('ProductVersion', '3.0.0')])
+         StringStruct('ProductVersion', '3.0.1')])
     ]),
     VarFileInfo([VarStruct('Translation', [2052, 1200])])
   ]

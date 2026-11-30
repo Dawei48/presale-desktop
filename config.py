@@ -8,7 +8,7 @@ import os
 import sys
 
 APP_NAME = "放心预"
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"
 
 if getattr(sys, "frozen", False):
     BUNDLE_DIR = sys._MEIPASS                       # PyInstaller 解压目录

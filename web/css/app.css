@@ -959,3 +959,18 @@ body,body *{
   font-weight:600;color:var(--signal);padding:2px 6px;margin-left:6px;cursor:pointer;
   border-radius:var(--r-sm)}
 .toast-act:hover{background:var(--signal-soft)}
+
+/* ── 建单表单：关键信息分组 ─────────────────────────────── */
+.form-sec{grid-column:1 / -1;display:flex;align-items:baseline;gap:8px;
+  margin:6px 0 -2px;padding-top:8px;border-top:1px solid var(--hair)}
+.form-sec b{font-size:12.5px;color:var(--ink);font-weight:600}
+.form-sec .form-sec-hint{font-size:11.5px;color:var(--ink-4)}
+.form .key > span:first-child{color:var(--ink);font-weight:600}
+.form .key input{background:var(--raise);border-color:var(--hair-2)}
+
+/* 关键信息块：分组标题加信号色竖条 + 下拉占满整行 */
+.form-sec{padding-left:10px;position:relative}
+.form-sec::before{content:'';position:absolute;left:0;top:9px;width:2px;height:12px;
+  border-radius:2px;background:var(--signal)}
+.form .picker2{grid-column:1 / -1;margin-bottom:0;gap:12px}
+.form .picker2 label > span{font-weight:600;color:var(--ink)}

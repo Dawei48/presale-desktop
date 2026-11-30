@@ -1327,7 +1327,8 @@
 
     const field = (label, key, opts) => {
       opts = opts || {};
-      const wrap = el('label', opts.full ? 'full' : null);
+      const wrap = el('label', (opts.full ? 'full' : null) || null);
+      if (opts.key) wrap.classList.add('key');
       const cap = el('span', null, label);
       if (opts.required) {
         const star = el('i', 'req', ' *');
@@ -1369,21 +1370,31 @@
       return input;
     };
 
-    field('客户', 'receiver_name', { placeholder: '收货人', required: true });
-    field('电话', 'receiver_phone', { placeholder: '手机号' });
+    // 分成两块：上面这 5 项是导出预售表必须用到的，一眼能看见、不会漏填
+    const sec = (title, hint) => {
+      const h = el('div', 'form-sec');
+      h.appendChild(el('b', null, title));
+      if (hint) h.appendChild(el('span', 'form-sec-hint', hint));
+      form.appendChild(h);
+    };
+
+    sec('关键信息', '导出预售表要用到这几项，别漏');
+    field('姓名', 'receiver_name', { placeholder: '收货人姓名', required: true, key: true });
     field('商品名称', 'goods_name', {
-      full: true, required: true, list: 'goods-names',
-      placeholder: '可以从下拉里选，也可以直接打',
+      full: true, required: true, list: 'goods-names', key: true,
+      placeholder: '下拉选已有商品，或直接打新名字',
     });
-    field('规格', 'spec', { placeholder: '如 110ml / 32cm' });
-    field('数量', 'quantity', { type: 'number', default: 1 });
-    // 下单日期：v1.5.4 的 DatePicker。用原生 date 控件——比自绘日历稳，
-    // 也是导出预售表里「预售日期」那一列的唯一来源。
-    const dayInput = field('下单日期', 'created_at', { type: 'date' });
+    field('订单号', 'order_no', { placeholder: '平台订单号，方便对账', key: true });
+    field('金额', 'amount', { type: 'number', placeholder: '0', money: true, key: true });
+    // 预售日期：原生 date 控件，也是导出表「预售日期」那一列的唯一来源
+    const dayInput = field('预售日期', 'created_at', { type: 'date', key: true });
     dayInput.value = (o.created_at || '').slice(0, 10)
       || new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-    field('订单号', 'order_no', { placeholder: '可留空，批量导入时才有' });
-    field('金额', 'amount', { type: 'number', placeholder: '0', money: true });
+
+    sec('其他信息', '补全了查单方便，可以先不填');
+    field('电话', 'receiver_phone', { placeholder: '手机号' });
+    field('规格', 'spec', { placeholder: '如 110ml / 32cm' });
+    field('数量', 'quantity', { type: 'number', default: 1 });
     field('类型', 'order_type', {
       type: 'select',
       options: [['normal', '现货'], ['presale', '预售'], ['stored', '预存']],
@@ -1433,7 +1444,7 @@
     const kilnSel = mkSel('窑口', kilns.length
       ? kilns.map(k => [k.id, k.name])
       : [['', '还没有窑口']]);
-    const prodSel = mkSel('产品', [['', '—']]);
+    const prodSel = mkSel('商品名', [['', '—']]);
 
     if (!isNew && o.product_id) {
       const cur = prods.find(p => p.id === o.product_id);
@@ -1466,9 +1477,10 @@
       if (!nameInput) return;
       const wrap = nameInput.closest('label');
       if (op && op.dataset.name) {
+        // 选中已有商品时自动填名，但输入框保留可见——
+        // 「商品名」是关键信息块里的一项，藏起来用户会以为没填
         nameInput.value = op.dataset.name;
-        // 产品已经选了，名字就在上面那个下拉里——不再重复显示一个输入框
-        if (wrap) wrap.style.display = 'none';
+        if (wrap) wrap.style.display = '';
       } else {
         // 这个窑口还没建产品，允许直接打名字（后端会按名字找或新建）
         if (wrap) wrap.style.display = '';
